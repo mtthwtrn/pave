@@ -219,6 +219,17 @@ export default {
         },
         { string: string }
       >;
+      type EnumOneOfType = {
+        readonly oneOf: {
+          readonly asc: { readonly description: 'Ascending' };
+          readonly desc: { readonly description: 'Descending' };
+        };
+        readonly resolveType: (v: unknown) => string;
+      };
+      type MixedOneOfType = {
+        readonly oneOf: { readonly other: {}; readonly str: 'string' };
+        readonly resolveType: (v: unknown) => string;
+      };
       const _checkDefaultOpt: AssertTrue<
         IsExact<DefaultOptionalResolved, number>
       > = true;
@@ -228,6 +239,15 @@ export default {
       const _checkNullableOpt: AssertTrue<
         IsExact<NullableOptionalObject, { x?: string | null | undefined }>
       > = true;
+      const _checkEnumOneOfInput: AssertTrue<
+        IsExact<InferInput<EnumOneOfType>, 'asc' | 'desc'>
+      > = true;
+      const _checkEnumOneOfResolved: AssertTrue<
+        IsExact<InferResolvedInput<EnumOneOfType>, 'asc' | 'desc'>
+      > = true;
+      const _checkMixedOneOf: AssertTrue<
+        IsExact<InferResolvedInput<MixedOneOfType, { string: string }>, unknown>
+      > = true;
       consume(
         _checkPre,
         _checkPost,
@@ -236,7 +256,10 @@ export default {
         _checkDictPinned,
         _checkDefaultOpt,
         _checkDefaultOptVal,
-        _checkNullableOpt
+        _checkNullableOpt,
+        _checkEnumOneOfInput,
+        _checkEnumOneOfResolved,
+        _checkMixedOneOf
       );
 
       const noInputField = defineType({

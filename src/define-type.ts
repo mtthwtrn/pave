@@ -8,6 +8,34 @@ import type {
 } from './index.ts';
 import type { IsAny, PrevDepth, Simplify } from './type-utils.ts';
 
+type SchemaStructuralKey =
+  | 'arrayOf'
+  | 'input'
+  | 'nullable'
+  | 'object'
+  | 'oneOf'
+  | 'optional'
+  | 'resolve'
+  | 'type'
+  | 'validate';
+
+type IsEmptyResolveNode<T> = T extends readonly unknown[]
+  ? false
+  : T extends { readonly [K: string]: unknown }
+    ? [Extract<keyof T, SchemaStructuralKey>] extends [never]
+      ? true
+      : false
+    : false;
+
+type IsEnumOneOf<U extends { readonly [K: string]: unknown }> =
+  keyof U extends never
+    ? false
+    : {
+          [K in keyof U]: IsEmptyResolveNode<U[K]> extends true ? never : K;
+        }[keyof U] extends never
+      ? true
+      : false;
+
 type InferMode = 'input' | 'resolved';
 
 type MutableLiteral<T, Depth extends number = 6> = [Depth] extends [never]
@@ -167,15 +195,17 @@ type InferStructural<
                     readonly [K: string]: unknown;
                   };
                 }
-              ? {
-                  [K in keyof U]: InferForMode<
-                    U[K],
-                    Mode,
-                    Scalars,
-                    ConstantTypes,
-                    PrevDepth[Depth]
-                  >;
-                }[keyof U]
+              ? IsEnumOneOf<U> extends true
+                ? keyof U & string
+                : {
+                    [K in keyof U]: InferForMode<
+                      U[K],
+                      Mode,
+                      Scalars,
+                      ConstantTypes,
+                      PrevDepth[Depth]
+                    >;
+                  }[keyof U]
               : T extends {
                     readonly object: infer U extends readonly unknown[];
                     readonly defaultType: infer D;
