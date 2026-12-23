@@ -40,7 +40,7 @@ export type SchemaTypeName<S> =
 export type SchemaQueryConstraint<S, TypeName> =
   ExtractSchemaTypes<S> extends SchemaTypes
     ? TypeName extends keyof ExtractSchemaTypes<S> & string
-      ? Query<ExtractSchemaTypes<S>, TypeName> | UntypedQuery
+      ? Query<ExtractSchemaTypes<S>, TypeName>
       : UntypedQuery
     : UntypedQuery;
 

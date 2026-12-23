@@ -186,9 +186,7 @@ export type LooseQuery<
                 _?: string;
                 _type?: { [K in keyof any]: never };
               } & {
-                [K in keyof F]?:
-                  | LooseQuery<Types, F[K], Seen>
-                  | { _: FieldKeyStrings<F> | '_type'; [alias: string]: any };
+                [K in keyof F]?: LooseQuery<Types, F[K], Seen>;
               } & { [alias: string]: any }
             : { [K: string]: any };
 

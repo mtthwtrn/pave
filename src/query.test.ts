@@ -764,6 +764,20 @@ export default {
             unknown
           >
         > = true;
+        const _checkUsersInputAutocomplete: AssertTrue<
+          IsExact<
+            NonNullable<Query<TestSchemaTypes, 'root'>['users']>['$'],
+            | {
+                readonly limit?: number;
+                readonly orderBy?: readonly (readonly [
+                  readonly string[],
+                  ('asc' | 'desc')?
+                ])[];
+                readonly where?: Expression | null;
+              }
+            | undefined
+          >
+        > = true;
 
         consume(
           _checkEmptyRoot,
@@ -771,7 +785,8 @@ export default {
           _checkSpreadField,
           _checkDynTags,
           _checkDeepId,
-          _checkValidCollapses
+          _checkValidCollapses,
+          _checkUsersInputAutocomplete
         );
 
         await execute({

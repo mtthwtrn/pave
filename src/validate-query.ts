@@ -14,21 +14,37 @@ const { isArray } = Array;
 
 const skipInput = {};
 
-type ValidateQueryFn = <
-  S extends { [K: string]: any } = Schema<any>,
-  const TypeName extends SchemaTypeName<S> = Type<any>,
-  const Q extends SchemaQueryConstraint<S, TypeName> = any
->(options: {
-  context?: any;
-  path?: string[];
-  query: Q & NoInfer<ValidateSchemaQuery<S, TypeName, Q>>;
-  schema: S;
-  type: TypeName;
-}) => ExtractSchemaTypes<S> extends SchemaTypes
-  ? IsUntypedQuery<Q> extends true
-    ? Query
-    : Q
-  : Query;
+type ValidatedQueryResult<S, Q> =
+  ExtractSchemaTypes<S> extends SchemaTypes
+    ? IsUntypedQuery<Q> extends true
+      ? Query
+      : Q
+    : Query;
+
+type ValidateQueryFn = {
+  <
+    S extends { [K: string]: any } = Schema<any>,
+    const TypeName extends SchemaTypeName<S> = Type<any>,
+    const Q extends SchemaQueryConstraint<S, TypeName> = any
+  >(options: {
+    context?: any;
+    path?: string[];
+    query: Q & NoInfer<ValidateSchemaQuery<S, TypeName, Q>>;
+    schema: S;
+    type: TypeName;
+  }): ValidatedQueryResult<S, Q>;
+  <
+    S extends { [K: string]: any } = Schema<any>,
+    const TypeName extends SchemaTypeName<S> = Type<any>,
+    const Q extends { [K: string]: any } = any
+  >(options: {
+    context?: any;
+    path?: string[];
+    query: Q & NoInfer<ValidateSchemaQuery<S, TypeName, Q>>;
+    schema: S;
+    type: TypeName;
+  }): ValidatedQueryResult<S, Q>;
+};
 
 export const validateQuery: ValidateQueryFn = (options: {
   context?: any;

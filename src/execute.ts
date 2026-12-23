@@ -40,27 +40,43 @@ type TypeObject = {
   validate?: (options: any) => any;
 };
 
-type Execute = <
-  S extends { [K: string]: any } = Schema<any>,
-  const TypeName extends SchemaTypeName<S> = Type<any>,
-  const Q extends SchemaQueryConstraint<S, TypeName> = any
->(options: {
-  context?: any;
-  object?: any;
-  path?: string[];
-  query: Q & NoInfer<ValidateSchemaQuery<S, TypeName, Q>>;
-  schema: S;
-  type: TypeName;
-  value?: any;
-}) => Promise<
+type ExecuteResult<S, TypeName, Q> =
   ExtractSchemaTypes<S> extends infer Types extends SchemaTypes
     ? TypeName extends keyof Types & string
       ? IsUntypedQuery<Q> extends true
         ? any
         : InferQueryResult<Types, TypeName, Q, false>
       : any
-    : any
->;
+    : any;
+
+type Execute = {
+  <
+    S extends { [K: string]: any } = Schema<any>,
+    const TypeName extends SchemaTypeName<S> = Type<any>,
+    const Q extends SchemaQueryConstraint<S, TypeName> = any
+  >(options: {
+    context?: any;
+    object?: any;
+    path?: string[];
+    query: Q & NoInfer<ValidateSchemaQuery<S, TypeName, Q>>;
+    schema: S;
+    type: TypeName;
+    value?: any;
+  }): Promise<ExecuteResult<S, TypeName, Q>>;
+  <
+    S extends { [K: string]: any } = Schema<any>,
+    const TypeName extends SchemaTypeName<S> = Type<any>,
+    const Q extends { [K: string]: any } = any
+  >(options: {
+    context?: any;
+    object?: any;
+    path?: string[];
+    query: Q & NoInfer<ValidateSchemaQuery<S, TypeName, Q>>;
+    schema: S;
+    type: TypeName;
+    value?: any;
+  }): Promise<ExecuteResult<S, TypeName, Q>>;
+};
 
 export const execute: Execute = async (options: {
   context?: any;

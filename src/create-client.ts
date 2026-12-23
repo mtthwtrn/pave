@@ -64,7 +64,11 @@ export type TypedClient<
 > = {
   cache: { [K: string]: any };
   cacheExecute: {
-    <const Q extends Query<Types, Root> | UntypedQuery>(options: {
+    <const Q extends Query<Types, Root>>(options: {
+      key?: undefined;
+      query: CheckedQuery<Types, Root, Q>;
+    }): ClientResult<Types, Root, Q, InjectType> | undefined;
+    <const Q extends { [K: string]: any }>(options: {
       key?: undefined;
       query: CheckedQuery<Types, Root, Q>;
     }): ClientResult<Types, Root, Q, InjectType> | undefined;
@@ -73,22 +77,43 @@ export type TypedClient<
   cacheUpdate: (options: {
     data: any;
   }) => TypedClient<Types, Root, ExtraOptions, InjectType>;
-  execute: <const Q extends Query<Types, Root> | UntypedQuery>(
-    options: Omit<ExtraOptions, 'query'> & {
+  execute: {
+    <const Q extends Query<Types, Root>>(
+      options: Omit<ExtraOptions, 'query'> & {
+        query: CheckedQuery<Types, Root, Q>;
+      }
+    ): Promise<ClientResult<Types, Root, Q, InjectType>>;
+    <const Q extends { [K: string]: any }>(
+      options: Omit<ExtraOptions, 'query'> & {
+        query: CheckedQuery<Types, Root, Q>;
+      }
+    ): Promise<ClientResult<Types, Root, Q, InjectType>>;
+  };
+  update: {
+    <const Q extends Query<Types, Root>>(options: {
+      data: ClientResult<Types, Root, Q, InjectType>;
       query: CheckedQuery<Types, Root, Q>;
-    }
-  ) => Promise<ClientResult<Types, Root, Q, InjectType>>;
-  update: <const Q extends Query<Types, Root> | UntypedQuery>(options: {
-    data: ClientResult<Types, Root, Q, InjectType>;
-    query: CheckedQuery<Types, Root, Q>;
-  }) => TypedClient<Types, Root, ExtraOptions, InjectType>;
+    }): TypedClient<Types, Root, ExtraOptions, InjectType>;
+    <const Q extends { [K: string]: any }>(options: {
+      data: ClientResult<Types, Root, Q, InjectType>;
+      query: CheckedQuery<Types, Root, Q>;
+    }): TypedClient<Types, Root, ExtraOptions, InjectType>;
+  };
   watch: {
     (options: {
       data?: any;
       onChange: (data: { [K: string]: any }) => void;
       query?: undefined;
     }): { data?: undefined; unwatch: () => boolean };
-    <const Q extends Query<Types, Root> | UntypedQuery>(options: {
+    <const Q extends Query<Types, Root>>(options: {
+      data?: ClientResult<Types, Root, Q, InjectType>;
+      onChange: (data: ClientResult<Types, Root, Q, InjectType>) => void;
+      query: CheckedQuery<Types, Root, Q>;
+    }): {
+      data: ClientResult<Types, Root, Q, InjectType> | undefined;
+      unwatch: () => boolean;
+    };
+    <const Q extends { [K: string]: any }>(options: {
       data?: ClientResult<Types, Root, Q, InjectType>;
       onChange: (data: ClientResult<Types, Root, Q, InjectType>) => void;
       query: CheckedQuery<Types, Root, Q>;
