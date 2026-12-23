@@ -10,4 +10,10 @@ export default () => {
       }),
     new Error('Expected "emptyOneOf"."oneOf" to define at least one type')
   );
+
+  const checkInvalidSchemaType = () => {
+    // @ts-expect-error invalid schema entry must fail compile-time validation
+    validateSchema({ schema: { bad: 123 } });
+  };
+  assert.equal(typeof checkInvalidSchemaType, 'function');
 };

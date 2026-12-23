@@ -10,6 +10,7 @@ import { injectType } from './inject-type.ts';
 import { mergeCaches } from './merge-caches.ts';
 import { mergeRefs } from './merge-refs.ts';
 import { normalize } from './normalize.ts';
+import type { IsUntypedQuery } from './type-utils.ts';
 
 const { Set } = globalThis;
 
@@ -49,11 +50,13 @@ export type TypedClient<
     <const Q extends Query<Types, Root> | UntypedQuery>(options: {
       key?: undefined;
       query: Q &
-        NoInfer<UntypedQuery extends Q ? Q : ValidateQuery<Types, Root, Q>>;
-    }): UntypedQuery extends Q
+        NoInfer<
+          IsUntypedQuery<Q> extends true ? Q : ValidateQuery<Types, Root, Q>
+        >;
+    }): IsUntypedQuery<Q> extends true
       ? any
       : InferQueryResult<Types, Root, Q, InjectType> | undefined;
-    (options: { key: string; query: UntypedQuery }): any;
+    (options: { key?: string; query: UntypedQuery }): any;
   };
   cacheUpdate: (options: {
     data: any;
@@ -61,17 +64,23 @@ export type TypedClient<
   execute: <const Q extends Query<Types, Root> | UntypedQuery>(
     options: Omit<ExtraOptions, 'query'> & {
       query: Q &
-        NoInfer<UntypedQuery extends Q ? Q : ValidateQuery<Types, Root, Q>>;
+        NoInfer<
+          IsUntypedQuery<Q> extends true ? Q : ValidateQuery<Types, Root, Q>
+        >;
     }
   ) => Promise<
-    UntypedQuery extends Q ? any : InferQueryResult<Types, Root, Q, InjectType>
+    IsUntypedQuery<Q> extends true
+      ? any
+      : InferQueryResult<Types, Root, Q, InjectType>
   >;
   update: <const Q extends Query<Types, Root> | UntypedQuery>(options: {
-    data: UntypedQuery extends Q
+    data: IsUntypedQuery<Q> extends true
       ? any
       : InferQueryResult<Types, Root, Q, InjectType>;
     query: Q &
-      NoInfer<UntypedQuery extends Q ? Q : ValidateQuery<Types, Root, Q>>;
+      NoInfer<
+        IsUntypedQuery<Q> extends true ? Q : ValidateQuery<Types, Root, Q>
+      >;
   }) => TypedClient<Types, Root, ExtraOptions, InjectType>;
   watch: {
     (options: {
@@ -80,18 +89,20 @@ export type TypedClient<
       query?: undefined;
     }): { data?: undefined; unwatch: () => boolean };
     <const Q extends Query<Types, Root> | UntypedQuery>(options: {
-      data?: UntypedQuery extends Q
+      data?: IsUntypedQuery<Q> extends true
         ? any
         : InferQueryResult<Types, Root, Q, InjectType>;
       onChange: (
-        data: UntypedQuery extends Q
+        data: IsUntypedQuery<Q> extends true
           ? any
           : InferQueryResult<Types, Root, Q, InjectType>
       ) => void;
       query: Q &
-        NoInfer<UntypedQuery extends Q ? Q : ValidateQuery<Types, Root, Q>>;
+        NoInfer<
+          IsUntypedQuery<Q> extends true ? Q : ValidateQuery<Types, Root, Q>
+        >;
     }): {
-      data: UntypedQuery extends Q
+      data: IsUntypedQuery<Q> extends true
         ? any
         : InferQueryResult<Types, Root, Q, InjectType> | undefined;
       unwatch: () => boolean;

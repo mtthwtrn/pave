@@ -67,7 +67,11 @@ const formatLiteral = (
   return 'unknown';
 };
 
+const prefixOperatorRegExp = /^(?:readonly|keyof|typeof|infer|unique)\b/;
+
 const needsParens = (typeStr: string): boolean => {
+  if (prefixOperatorRegExp.test(typeStr.trimStart())) return true;
+
   let depth = 0;
   let inSingle = false;
   let inDouble = false;
@@ -88,7 +92,12 @@ const needsParens = (typeStr: string): boolean => {
     if (ch === "'") inSingle = true;
     else if (ch === '"') inDouble = true;
     else if (ch === '(' || ch === '[' || ch === '{' || ch === '<') ++depth;
-    else if (ch === ')' || ch === ']' || ch === '}' || ch === '>') {
+    else if (
+      ch === ')' ||
+      ch === ']' ||
+      ch === '}' ||
+      (ch === '>' && typeStr[i - 1] !== '=')
+    ) {
       if (depth > 0) --depth;
     } else if (depth === 0) {
       if (ch === '|' || ch === '&' || ch === '?') return true;
@@ -134,6 +143,7 @@ const isEmptyResolve = (node: unknown) =>
   !('arrayOf' in node) &&
   !('oneOf' in node) &&
   !('object' in node) &&
+  !('input' in node) &&
   !('type' in node) &&
   !('resolve' in node) &&
   !('validate' in node);
@@ -153,7 +163,15 @@ const resolveEnumVariantLiteral = (
 ): string | null => {
   if (isEmptyResolve(variant) && typeof parent.resolveType === 'function') {
     try {
-      if (parent.resolveType(key) === key) return formatLiteral(key);
+      if (parent.resolveType(key) === key) {
+        let probe = '__pave_enum_probe__';
+        while (parent.oneOf && probe in parent.oneOf) probe += '_';
+        let matchesProbe = false;
+        try {
+          matchesProbe = parent.resolveType(probe) === key;
+        } catch {}
+        if (!matchesProbe) return formatLiteral(key);
+      }
     } catch {}
   }
 
@@ -284,6 +302,8 @@ const renderInputType = (
     }
 
     const entries = sortEntries(record.object);
+    const fieldTypes: string[] = [];
+    let hasOptionalField = false;
     const fields = entries.map(([key, field]) => {
       const optional = isOptionalInput(field, ctx.schema);
       const rendered = renderInputType(
@@ -293,6 +313,10 @@ const renderInputType = (
         nextSeenObjects,
         optional
       );
+      if (record.defaultType) {
+        if (!fieldTypes.includes(rendered)) fieldTypes.push(rendered);
+        if (optional) hasOptionalField = true;
+      }
       return `${formatKey(key)}${optional ? '?' : ''}: ${rendered}`;
     });
 
@@ -304,9 +328,21 @@ const renderInputType = (
         seenNames,
         nextSeenObjects
       );
-      objectStr = fields.length
-        ? `{ ${fields.join('; ')} } & { [K: string]: ${defaultRendered} }`
-        : `{ [K: string]: ${defaultRendered} }`;
+      if (fields.length) {
+        const indexParts = [defaultRendered];
+        for (const t of fieldTypes) {
+          if (!indexParts.includes(t)) indexParts.push(t);
+        }
+        if (hasOptionalField && !indexParts.includes('undefined')) {
+          indexParts.push('undefined');
+        }
+        const indexType = indexParts.includes('unknown')
+          ? 'unknown'
+          : indexParts.join(' | ');
+        objectStr = `{ ${fields.join('; ')}; [K: string]: ${indexType} }`;
+      } else {
+        objectStr = `{ [K: string]: ${defaultRendered} }`;
+      }
     } else {
       objectStr = fields.length ? `{ ${fields.join('; ')} }` : '{}';
     }
@@ -558,6 +594,15 @@ const renderSchemaNode = (
   }
 
   const inputProps = renderInputProps(record, ctx);
+
+  if (isConstantLiteralNode(record, ctx)) {
+    const props = [
+      `kind: 'scalar'`,
+      `value: ${formatLiteral(record.typeInput)}`,
+      ...inputProps
+    ];
+    return `{ ${props.join('; ')} }`;
+  }
 
   if (record.type === undefined) {
     const props = [`kind: 'scalar'`, 'value: unknown', ...inputProps];

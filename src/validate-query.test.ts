@@ -134,6 +134,7 @@ export default {
           objAlias: {
             $: { id: 3 },
             _: 'obj',
+            kind: { _: '_type', $: 'ignored' } as any,
             name: {},
             objAlias2: { _: 'obj', name: {} }
           },
@@ -158,6 +159,7 @@ export default {
         objAlias: {
           $: { id: 3 },
           _: 'obj',
+          kind: { _: '_type' },
           name: {},
           objAlias2: { _: 'obj', name: {} }
         },

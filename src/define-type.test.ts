@@ -178,7 +178,66 @@ export default {
       const _checkPost: AssertTrue<
         IsExact<TransformedPost, { normalized: string }>
       > = true;
-      consume(_checkPre, _checkPost);
+
+      type DictInput = InferInput<
+        {
+          readonly defaultType: 'number';
+          readonly object: { readonly pinned: 'boolean' };
+        },
+        { boolean: boolean; number: number }
+      >;
+      type DictResolved = InferResolvedInput<
+        {
+          readonly defaultType: 'number';
+          readonly object: { readonly pinned: 'boolean' };
+        },
+        { boolean: boolean; number: number }
+      >;
+      const validDictInput: DictInput = { pinned: true, extra: 42 };
+      const validDictResolved: DictResolved = { pinned: false, extra: 7 };
+      const _checkDictPinned: AssertTrue<
+        IsExact<DictInput['pinned'], boolean>
+      > = true;
+
+      type DefaultOptionalResolved = InferResolvedInput<
+        { readonly defaultValue: 10; readonly optional: 'number' },
+        { number: number }
+      >;
+      type DefaultOptionalValidated = InferResolvedInput<
+        {
+          readonly defaultValue: 10;
+          readonly optional: 'number';
+          readonly validate: (options: { value: number }) => string;
+        },
+        { number: number }
+      >;
+      type NullableOptionalObject = InferResolvedInput<
+        {
+          readonly object: {
+            readonly x: { readonly nullable: { readonly optional: 'string' } };
+          };
+        },
+        { string: string }
+      >;
+      const _checkDefaultOpt: AssertTrue<
+        IsExact<DefaultOptionalResolved, number>
+      > = true;
+      const _checkDefaultOptVal: AssertTrue<
+        IsExact<DefaultOptionalValidated, string>
+      > = true;
+      const _checkNullableOpt: AssertTrue<
+        IsExact<NullableOptionalObject, { x?: string | null | undefined }>
+      > = true;
+      consume(
+        _checkPre,
+        _checkPost,
+        validDictInput,
+        validDictResolved,
+        _checkDictPinned,
+        _checkDefaultOpt,
+        _checkDefaultOptVal,
+        _checkNullableOpt
+      );
 
       const noInputField = defineType({
         resolve: ({ input }) => {
@@ -351,6 +410,17 @@ export default {
           },
           type: 'string'
         });
+
+        type DictIn = InferInput<
+          {
+            readonly defaultType: 'number';
+            readonly object: { readonly pinned: 'boolean' };
+          },
+          { boolean: boolean; number: number }
+        >;
+        // @ts-expect-error pinned must be boolean, not number
+        const badDict: DictIn = { pinned: 1, extra: 2 };
+        consume(badDict);
       };
 
       assert.equal(typeof checkNegativeCases, 'function');

@@ -3,37 +3,26 @@ import type {
   Query,
   Schema,
   SchemaTypes,
-  Type,
-  UntypedQuery,
-  ValidateQuery
+  Type
 } from './index.ts';
 import { isObject } from './is-object.ts';
 import { type PaveErrorCode, throwPaveError } from './throw-pave-error.ts';
+import type {
+  IsUntypedQuery,
+  SchemaQueryConstraint,
+  SchemaTypeName,
+  ValidateSchemaQuery
+} from './type-utils.ts';
 import { validateValue } from './validate-value.ts';
 
 const { isArray } = Array;
 
 const skipInput = {};
 
-type ValidateSchemaQuery<S, TypeName, Q> =
-  ExtractSchemaTypes<S> extends infer Types extends SchemaTypes
-    ? TypeName extends keyof Types & string
-      ? UntypedQuery extends Q
-        ? unknown
-        : ValidateQuery<Types, TypeName, Q>
-      : unknown
-    : unknown;
-
 type ValidateQueryFn = <
   S extends { [K: string]: any } = Schema<any>,
-  const TypeName extends (ExtractSchemaTypes<S> extends SchemaTypes
-    ? (keyof ExtractSchemaTypes<S> & string) | Type<any>
-    : Type<any>) = Type<any>,
-  const Q extends (ExtractSchemaTypes<S> extends SchemaTypes
-    ? TypeName extends keyof ExtractSchemaTypes<S> & string
-      ? Query<ExtractSchemaTypes<S>, TypeName> | UntypedQuery
-      : UntypedQuery
-    : UntypedQuery) = any
+  const TypeName extends SchemaTypeName<S> = Type<any>,
+  const Q extends SchemaQueryConstraint<S, TypeName> = any
 >(options: {
   context?: any;
   path?: string[];
@@ -41,7 +30,7 @@ type ValidateQueryFn = <
   schema: S;
   type: TypeName;
 }) => ExtractSchemaTypes<S> extends SchemaTypes
-  ? UntypedQuery extends Q
+  ? IsUntypedQuery<Q> extends true
     ? Query
     : Q
   : Query;
@@ -144,6 +133,11 @@ export const validateQuery: ValidateQueryFn = (options: {
 
         const { _, ..._query } = { ...query[alias] };
         const field = _ ?? alias;
+        if (field === '_type') {
+          query[alias] = { _ };
+          continue;
+        }
+
         const _type = typeObj.object[field] ?? typeObj.defaultType;
         if (!_type) fail('unknownField', { alias, field });
 

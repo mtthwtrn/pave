@@ -6,12 +6,7 @@ import type {
   Type,
   TypeOptions
 } from './index.ts';
-
-type IsAny<T> = 0 extends 1 & T ? true : false;
-
-type Simplify<T> = { [K in keyof T]: T[K] } & {};
-
-type PrevDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+import type { IsAny, PrevDepth, Simplify } from './type-utils.ts';
 
 type MutableLiteral<T, Depth extends number = 6> = [Depth] extends [never]
   ? T
@@ -160,7 +155,7 @@ type InferInputCore<
                           }
                         : InferObjectInput<U, Scalars, ConstantTypes, Depth> & {
                             [K: string]: InferInput<
-                              D,
+                              D | U[keyof U],
                               Scalars,
                               ConstantTypes,
                               PrevDepth[Depth]
@@ -197,11 +192,20 @@ export type InferInput<
     ? InferInputCore<T, Scalars, ConstantTypes, Depth> | undefined
     : InferInputCore<T, Scalars, ConstantTypes, Depth>;
 
-type IsOptionalResolvedField<T> = T extends { readonly defaultValue: unknown }
-  ? false
-  : T extends { readonly optional: unknown }
-    ? true
-    : false;
+type HasDefaultValue<T> = T extends { readonly defaultValue: infer D }
+  ? [Exclude<D, undefined>] extends [never]
+    ? false
+    : true
+  : false;
+
+type IsOptionalResolvedField<T> =
+  HasDefaultValue<T> extends true
+    ? false
+    : T extends { readonly optional: unknown }
+      ? true
+      : T extends { readonly nullable: infer U }
+        ? IsOptionalResolvedField<U>
+        : false;
 
 type InferObjectResolved<
   U extends { readonly [K: string]: unknown },
@@ -239,8 +243,10 @@ type ApplyValidateTransform<T, Structural> = T extends {
 }
   ? IsAny<R> extends true
     ? Structural
-    : T extends { readonly optional: unknown }
-      ? R | undefined
+    : IsOptionalResolvedField<T> extends true
+      ? T extends { readonly nullable: unknown }
+        ? R | null | undefined
+        : R | undefined
       : T extends { readonly nullable: unknown }
         ? R | null
         : R
@@ -258,8 +264,10 @@ type InferResolvedInputStructural<
     : T extends readonly unknown[]
       ? InferTupleResolved<T, Scalars, ConstantTypes, Depth>
       : T extends { readonly optional: infer U }
-        ? | InferResolvedInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>
-          | undefined
+        ? HasDefaultValue<T> extends true
+          ? InferResolvedInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>
+          : | InferResolvedInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>
+            | undefined
         : T extends { readonly nullable: infer U }
           ? InferResolvedInput<
               U,
@@ -321,7 +329,7 @@ type InferResolvedInputStructural<
                           Depth
                         > & {
                           [K: string]: InferResolvedInput<
-                            D,
+                            D | U[keyof U],
                             Scalars,
                             ConstantTypes,
                             PrevDepth[Depth]

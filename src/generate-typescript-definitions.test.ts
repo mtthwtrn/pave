@@ -143,10 +143,25 @@ export default {
               type: ['string', 'number']
             },
             dict: {
-              input: { defaultType: 'number', object: { pinned: 'boolean' } },
+              input: {
+                defaultType: 'number',
+                object: {
+                  optionalFlag: { optional: 'boolean' },
+                  pinned: 'boolean'
+                }
+              },
               type: { defaultType: 'string', object: {} }
             },
+            kind: { type: 'constant', typeInput: 'rootKind' },
             nonTrailingTuple: { input: [{ optional: 'number' }, 'string'] },
+            outputMode: {
+              oneOf: {
+                exact: { type: 'constant', typeInput: 'exact' },
+                fuzzy: { type: 'constant', typeInput: 1 }
+              },
+              resolveType: () => 'exact'
+            },
+            prefixScalar: { input: { arrayOf: 'roList' } },
             sort: {
               input: {
                 object: {
@@ -180,15 +195,29 @@ export default {
                 defaultType: 'boolean',
                 object: ['string', { optional: 'number' }]
               }
-            }
+            },
+            catchAll: {
+              oneOf: { any: {}, withInput: { input: 'string' } },
+              resolveType: () => 'any'
+            },
+            roTuple: { input: [{ optional: 'roList' }] },
+            fnArray: { input: { arrayOf: 'fnObj' } }
           }
         },
+        fnObj: { resolve: ({ value }: any) => value },
+        roList: { resolve: ({ value }: any) => value },
         string: { resolve: ({ value }: any) => String(value) }
       };
 
       const output = generateTypeScriptDefinitions({
         header: "import type { Custom } from './custom.ts';",
-        scalars: { boolean: 'boolean', number: 'number', string: 'string' },
+        scalars: {
+          boolean: 'boolean',
+          fnObj: '{ fn: (x: number) => string | number }',
+          number: 'number',
+          roList: 'readonly string[]',
+          string: 'string'
+        },
         schema,
         typeName: 'MySchemaTypes'
       });
@@ -213,7 +242,28 @@ export default {
       );
       assert.match(
         output,
-        /dict: \{ kind: 'object'; fields: \{\}; defaultType: 'string'; input: \{ pinned: boolean \} & \{ \[K: string\]: number \}; inputRequired: true \}/
+        /dict: \{ kind: 'object'; fields: \{\}; defaultType: 'string'; input: \{ optionalFlag\?: boolean; pinned: boolean; \[K: string\]: number \| boolean \| undefined \}; inputRequired: true \}/
+      );
+      assert.match(output, /kind: \{ kind: 'scalar'; value: 'rootKind' \}/);
+      assert.match(
+        output,
+        /outputMode: \{ kind: 'oneOf'; variants: \{ exact: \{ kind: 'scalar'; value: 'exact' \}; fuzzy: \{ kind: 'scalar'; value: 1 \} \} \}/
+      );
+      assert.match(
+        output,
+        /catchAll: \{ kind: 'oneOf'; variants: \{ any: \{ kind: 'scalar'; value: unknown \}; withInput: \{ kind: 'scalar'; value: unknown; input: string; inputRequired: true \} \} \}/
+      );
+      assert.match(
+        output,
+        /prefixScalar: \{ kind: 'scalar'; value: unknown; input: \(readonly string\[\]\)\[\]; inputRequired: true \}/
+      );
+      assert.match(
+        output,
+        /roTuple: \{ kind: 'scalar'; value: unknown; input: \[\(readonly string\[\]\)\?\]; inputRequired: true \}/
+      );
+      assert.match(
+        output,
+        /fnArray: \{ kind: 'scalar'; value: unknown; input: \{ fn: \(x: number\) => string \| number \}\[\]; inputRequired: true \}/
       );
       assert.match(
         output,

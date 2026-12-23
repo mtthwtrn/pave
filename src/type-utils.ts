@@ -1,0 +1,44 @@
+import type {
+  ExtractSchemaTypes,
+  Query,
+  SchemaTypes,
+  Type,
+  UntypedQuery,
+  ValidateQuery
+} from './index.ts';
+
+export type IsAny<T> = 0 extends 1 & T ? true : false;
+
+export type Simplify<T> = { [K in keyof T]: T[K] } & {};
+
+export type PrevDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+export type IsUntypedQuery<Q> =
+  IsAny<Q> extends true
+    ? true
+    : [UntypedQuery] extends [Q]
+      ? string extends keyof Extract<Q, { [K: string]: UntypedQuery }>
+        ? true
+        : false
+      : false;
+
+export type SchemaTypeName<S> =
+  ExtractSchemaTypes<S> extends SchemaTypes
+    ? (keyof ExtractSchemaTypes<S> & string) | Type<any>
+    : Type<any>;
+
+export type SchemaQueryConstraint<S, TypeName> =
+  ExtractSchemaTypes<S> extends SchemaTypes
+    ? TypeName extends keyof ExtractSchemaTypes<S> & string
+      ? Query<ExtractSchemaTypes<S>, TypeName> | UntypedQuery
+      : UntypedQuery
+    : UntypedQuery;
+
+export type ValidateSchemaQuery<S, TypeName, Q> =
+  ExtractSchemaTypes<S> extends infer Types extends SchemaTypes
+    ? TypeName extends keyof Types & string
+      ? IsUntypedQuery<Q> extends true
+        ? unknown
+        : ValidateQuery<Types, TypeName, Q>
+      : unknown
+    : unknown;

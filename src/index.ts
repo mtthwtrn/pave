@@ -150,6 +150,7 @@ export { levenshtein } from './levenshtein.ts';
 export { mergeRefs } from './merge-refs.ts';
 export { PaveError } from './pave-error.ts';
 export {
+  createDefineQuery,
   type InferQueryResult,
   type LooseQuery,
   type SchemaTypes,

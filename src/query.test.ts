@@ -2,13 +2,15 @@ import { strict as assert } from 'node:assert';
 
 import {
   createClient,
+  createDefineQuery,
   execute,
   generateTypeScriptDefinitions,
   type InferQueryResult,
   type Query,
   type TypedSchema,
   validateQuery,
-  type ValidateQueryOrFalse
+  type ValidateQueryOrFalse,
+  validateSchema
 } from './index.ts';
 
 type Expression =
@@ -37,7 +39,17 @@ type TestSchemaTypes = {
       createAccount: {
         kind: 'wrap';
         of: 'root';
-        input: { name: string; where?: Expression | null };
+        input: {
+          name: string;
+          tags?: { label: string }[];
+          where?: Expression | null;
+        };
+        inputRequired: true;
+      };
+      dictInput: {
+        kind: 'scalar';
+        value: string;
+        input: { pinned: boolean; [K: string]: number | boolean };
         inputRequired: true;
       };
       direction: {
@@ -64,12 +76,8 @@ type TestSchemaTypes = {
       root: 'root';
       selfWithoutInput: { kind: 'wrap'; of: 'root' };
       tags: { kind: 'object'; fields: {}; defaultType: 'string' };
-      userById: {
-        kind: 'wrap';
-        of: { kind: 'nullable'; of: 'user' };
-        input: { id: string };
-        inputRequired: true;
-      };
+      userById: 'userById';
+      userList: 'userList';
       users: {
         kind: 'object';
         fields: {
@@ -97,6 +105,13 @@ type TestSchemaTypes = {
       rawTag: 'string';
     };
   };
+  userById: {
+    kind: 'wrap';
+    of: { kind: 'nullable'; of: 'user' };
+    input: { id: string };
+    inputRequired: true;
+  };
+  userList: { kind: 'array'; of: { kind: 'object'; fields: { id: 'string' } } };
 };
 
 const runtimeSchema: TypedSchema<TestSchemaTypes> = {
@@ -132,10 +147,19 @@ const runtimeSchema: TypedSchema<TestSchemaTypes> = {
         coords: ['number', 'string'],
         createAccount: {
           input: {
-            object: { name: 'string', where: { nullable: 'expression' } }
+            object: {
+              name: 'string',
+              tags: { optional: { arrayOf: { object: { label: 'string' } } } },
+              where: { nullable: 'expression' }
+            }
           },
           resolve: () => ({}),
           type: 'root'
+        },
+        dictInput: {
+          input: { defaultType: 'number', object: { pinned: 'boolean' } },
+          resolve: () => 'ok',
+          type: 'string'
         },
         direction: {
           oneOf: { asc: {}, desc: {} },
@@ -163,20 +187,8 @@ const runtimeSchema: TypedSchema<TestSchemaTypes> = {
         root: 'root',
         selfWithoutInput: { resolve: () => ({}), type: 'root' },
         tags: { defaultType: 'string', object: {} },
-        userById: {
-          input: { object: { id: 'string' } },
-          resolve: ({ input }: any) =>
-            input.id === 'none'
-              ? null
-              : {
-                  email: null,
-                  id: input.id,
-                  manager: null,
-                  name: 'Jane',
-                  rawTag: 'vip-member'
-                },
-          type: { nullable: 'user' }
-        },
+        userById: 'userById',
+        userList: 'userList',
         users: {
           input: {
             defaultValue: {},
@@ -237,8 +249,28 @@ const runtimeSchema: TypedSchema<TestSchemaTypes> = {
       name: { type: 'string' },
       rawTag: 'string'
     }
-  }
+  },
+  userById: {
+    defaultValue: {},
+    input: { object: { id: 'string' } },
+    resolve: ({ input }: any) =>
+      input.id === 'none'
+        ? null
+        : {
+            email: null,
+            id: input.id,
+            manager: null,
+            name: 'Jane',
+            rawTag: 'vip-member'
+          },
+    type: { nullable: 'user' }
+  },
+  userList: { arrayOf: { object: { id: 'string' } } }
 };
+
+const validatedRuntimeSchema = validateSchema({ schema: runtimeSchema });
+
+const defineQuery = createDefineQuery<TestSchemaTypes>();
 
 const consume = (..._values: unknown[]) => {};
 
@@ -276,9 +308,11 @@ export default {
         "  expression: { kind: 'scalar'; value: Expression };",
         "  guest: { kind: 'object'; fields: { nickname: 'string' } };",
         "  number: { kind: 'scalar'; value: number };",
-        "  root: { kind: 'object'; fields: { coords: { kind: 'object'; fields: { 0: 'number'; 1: 'string' } }; createAccount: { kind: 'wrap'; of: 'root'; input: { name: string; where?: Expression | null }; inputRequired: true }; direction: { kind: 'oneOf'; variants: { asc: { kind: 'scalar'; value: 'asc' }; desc: { kind: 'scalar'; value: 'desc' } } }; inlineSummary: { kind: 'object'; fields: { count: 'number'; root: 'root' } }; member: { kind: 'oneOf'; variants: { guest: 'guest'; inlineAdmin: { kind: 'object'; fields: { level: 'number' } }; user: 'user' } }; mixedId: { kind: 'oneOf'; variants: { num: 'number'; str: 'string' } }; optionalNote: { kind: 'optional'; of: 'string' }; root: 'root'; selfWithoutInput: { kind: 'wrap'; of: 'root' }; tags: { kind: 'object'; fields: {}; defaultType: 'string' }; userById: { kind: 'wrap'; of: { kind: 'nullable'; of: 'user' }; input: { id: string }; inputRequired: true }; users: { kind: 'object'; fields: { items: { kind: 'array'; of: 'user' }; nextPage: { kind: 'nullable'; of: 'string' } }; input: { limit?: number; orderBy?: [string[], ('asc' | 'desc')?][]; where?: Expression | null } }; version: { kind: 'scalar'; value: string } }; input: { token?: string | null } };",
+        "  root: { kind: 'object'; fields: { coords: { kind: 'object'; fields: { 0: 'number'; 1: 'string' } }; createAccount: { kind: 'wrap'; of: 'root'; input: { name: string; tags?: { label: string }[]; where?: Expression | null }; inputRequired: true }; dictInput: { kind: 'scalar'; value: string; input: { pinned: boolean; [K: string]: number | boolean }; inputRequired: true }; direction: { kind: 'oneOf'; variants: { asc: { kind: 'scalar'; value: 'asc' }; desc: { kind: 'scalar'; value: 'desc' } } }; inlineSummary: { kind: 'object'; fields: { count: 'number'; root: 'root' } }; member: { kind: 'oneOf'; variants: { guest: 'guest'; inlineAdmin: { kind: 'object'; fields: { level: 'number' } }; user: 'user' } }; mixedId: { kind: 'oneOf'; variants: { num: 'number'; str: 'string' } }; optionalNote: { kind: 'optional'; of: 'string' }; root: 'root'; selfWithoutInput: { kind: 'wrap'; of: 'root' }; tags: { kind: 'object'; fields: {}; defaultType: 'string' }; userById: 'userById'; userList: 'userList'; users: { kind: 'object'; fields: { items: { kind: 'array'; of: 'user' }; nextPage: { kind: 'nullable'; of: 'string' } }; input: { limit?: number; orderBy?: [string[], ('asc' | 'desc')?][]; where?: Expression | null } }; version: { kind: 'scalar'; value: string } }; input: { token?: string | null } };",
         "  string: { kind: 'scalar'; value: string; input: { maxLength?: number } };",
         "  user: { kind: 'object'; fields: { email: { kind: 'nullable'; of: 'string' }; id: { kind: 'scalar'; value: string }; manager: { kind: 'nullable'; of: 'user' }; name: { kind: 'scalar'; value: string }; rawTag: 'string' } };",
+        "  userById: { kind: 'wrap'; of: { kind: 'nullable'; of: 'user' }; input: { id: string }; inputRequired: true };",
+        "  userList: { kind: 'array'; of: { kind: 'object'; fields: { id: 'string' } } };",
         '};',
         ''
       ].join('\n')
@@ -287,16 +321,17 @@ export default {
 
   'typed execute and validateQuery infer exact results without injectType':
     async () => {
-      const userFragment = {
+      const userFragment = defineQuery('user', {
         email: {},
         id: {},
         name: {},
         shortTag: { _: 'rawTag', $: { maxLength: 3 } }
-      } as const satisfies Query<TestSchemaTypes, 'user'>;
+      });
 
       const validated = validateQuery({
         query: {
           $: { token: 'tok' },
+          dictInput: { $: { pinned: true, extra: 2 } },
           team: {
             _: 'users',
             $: {
@@ -304,13 +339,13 @@ export default {
               orderBy: [[['name'], 'asc']],
               where: ['=', 'name', 'Jane']
             },
-            items: { _type: {}, ...userFragment },
+            items: { _type: {}, kind: { _: '_type' }, ...userFragment },
             nextPage: {}
           },
           ver: { _: 'version' },
           version: { _: 'version' }
         },
-        schema: runtimeSchema,
+        schema: validatedRuntimeSchema,
         type: 'root'
       });
 
@@ -340,9 +375,10 @@ export default {
             items: userFragment,
             nextPage: {}
           },
-          userById: { $: { id: 'none' }, id: {} }
+          userById: { $: { id: 'none' }, id: {}, kind: { _: '_type' } },
+          userList: { _type: {}, id: {} }
         },
-        schema: runtimeSchema,
+        schema: validatedRuntimeSchema,
         type: 'root',
         value: {
           coords: [42, 'north'],
@@ -350,7 +386,8 @@ export default {
           inlineSummary: { count: 2, root: {} },
           member: { level: 9 },
           mixedId: 7,
-          tags: { env: 'prod' }
+          tags: { env: 'prod' },
+          userList: [{ id: 'u1' }]
         }
       });
 
@@ -395,7 +432,10 @@ export default {
         IsExact<typeof res.team.nextPage, string | null>
       > = true;
       const _checkUserById: AssertTrue<
-        IsExact<typeof res.userById, { id: string } | null>
+        IsExact<typeof res.userById, { id: string; kind: 'user' } | null>
+      > = true;
+      const _checkUserList: AssertTrue<
+        IsExact<typeof res.userList, { _type: null; id: string }[]>
       > = true;
 
       consume(
@@ -410,7 +450,8 @@ export default {
         _checkTagsSubset,
         _checkTeamItem,
         _checkNextPage,
-        _checkUserById
+        _checkUserById,
+        _checkUserList
       );
 
       assert.equal(res._type, 'root');
@@ -423,6 +464,7 @@ export default {
       assert.deepEqual(res.tags, { env: 'prod' });
       assert.equal(res.team.items[0].shortTag, 'vip');
       assert.equal(res.userById, null);
+      assert.deepEqual(res.userList, [{ _type: null, id: 'u1' }]);
 
       const dynamicHttpQuery: Query = JSON.parse('{"version":{}}');
       const dynamicValidated = validateQuery({
@@ -515,6 +557,9 @@ export default {
         query: { version: {} }
       });
 
+      const maybeKey = undefined as string | undefined;
+      consume(client.cacheExecute({ key: maybeKey, query: { version: {} } }));
+
       const rawClient = createClient<TestSchemaTypes, 'root'>({
         execute: async ({ query }) =>
           await execute({ query, schema: runtimeSchema, type: 'root' }),
@@ -525,16 +570,6 @@ export default {
         IsExact<typeof rawData, { version: string }>
       > = true;
 
-      consume(
-        _checkInjectedRoot,
-        _checkInjectedMutationRoot,
-        _checkInjectedUsersAnon,
-        _checkInjectedUserItem,
-        _checkCached,
-        _checkWatchedInit,
-        _checkRawData
-      );
-
       assert.equal(data._type, 'root');
       assert.equal(data.createAccount.users.items[0]._type, 'user');
       assert.equal(cached?.createAccount.users.items[0].id, '1');
@@ -543,6 +578,22 @@ export default {
         version: '2.0.0'
       });
       assert.deepEqual(rawData, { version: '1.0.0' });
+
+      const emptyClientRes = await client.execute({ query: {} });
+      const _checkEmptyClient: AssertTrue<IsExact<typeof emptyClientRes, {}>> =
+        true;
+      assert.deepEqual(emptyClientRes, {});
+
+      consume(
+        _checkInjectedRoot,
+        _checkInjectedMutationRoot,
+        _checkInjectedUsersAnon,
+        _checkInjectedUserItem,
+        _checkCached,
+        _checkWatchedInit,
+        _checkEmptyClient,
+        _checkRawData
+      );
     },
 
   'dynamic alias maps, conditional false | Query, and @ts-expect-error checks':
@@ -605,6 +656,198 @@ export default {
         });
 
         consume(_checkDynamic, _checkCond, _checkDisabled, spreadInputRes);
+
+        // Empty query `{}` is validated and inferred (not treated as UntypedQuery)
+        const emptyRootRes = await execute({
+          query: {},
+          schema: runtimeSchema,
+          type: 'root'
+        });
+        const _checkEmptyRoot: AssertTrue<IsExact<typeof emptyRootRes, {}>> =
+          true;
+        await execute({
+          // @ts-expect-error empty query {} still enforces required $ input
+          query: {},
+          schema: runtimeSchema,
+          type: 'userById'
+        });
+        validateQuery({
+          // @ts-expect-error empty query {} still enforces required $ input in validateQuery
+          query: {},
+          schema: runtimeSchema,
+          type: 'userById'
+        });
+
+        // Union queries and conditional field/alias spreads
+        const unionRes = await execute({
+          query: enabled ? { version: {} } : { optionalNote: {} },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+        const _checkUnion: AssertTrue<
+          IsExact<
+            typeof unionRes,
+            { version: string } | { optionalNote: string | undefined }
+          >
+        > = true;
+
+        const spreadFieldRes = await execute({
+          query: {
+            version: {},
+            ...(enabled && { userById: { $: { id: '1' }, name: {} } }),
+            ...(enabled && {
+              aliasedUser: { _: 'userById', $: { id: '2' }, id: {} }
+            })
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+        const _checkSpreadField: AssertTrue<
+          IsExact<
+            typeof spreadFieldRes,
+            {
+              version: string;
+              userById?: { name: string } | null;
+              aliasedUser?: { id: string } | null;
+            }
+          >
+        > = true;
+
+        // Dynamic index-signature query on tags has no phantom _type
+        const dynTags = Object.fromEntries(['a', 'b'].map(k => [k, {}]));
+        const dynTagsRes = await execute({
+          query: { tags: dynTags },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+        const _checkDynTags: AssertTrue<
+          IsExact<typeof dynTagsRes.tags, { [x: string]: string }>
+        > = true;
+
+        // Deep query (>6 levels) still infers and validates
+        const deepRes = await execute({
+          query: {
+            userById: {
+              $: { id: '1' },
+              manager: {
+                manager: {
+                  manager: {
+                    manager: { manager: { manager: { manager: { id: {} } } } }
+                  }
+                }
+              }
+            }
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+        const _checkDeepId: AssertTrue<
+          IsExact<
+            NonNullable<
+              NonNullable<
+                NonNullable<
+                  NonNullable<
+                    NonNullable<
+                      NonNullable<
+                        NonNullable<
+                          NonNullable<typeof deepRes.userById>['manager']
+                        >['manager']
+                      >['manager']
+                    >['manager']
+                  >['manager']
+                >['manager']
+              >['manager']
+            >['id'],
+            string
+          >
+        > = true;
+
+        consume(
+          _checkEmptyRoot,
+          _checkUnion,
+          _checkSpreadField,
+          _checkDynTags,
+          _checkDeepId
+        );
+
+        await execute({
+          query: {
+            userById: {
+              $: { id: '1' },
+              manager: {
+                manager: {
+                  manager: {
+                    manager: {
+                      manager: {
+                        manager: {
+                          // @ts-expect-error typo at depth 8 is still caught
+                          manager: { nope: {} }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+
+        await execute({
+          // @ts-expect-error invalid branch in ternary union query
+          query: enabled ? { version: {} } : { nope: {} },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+
+        await execute({
+          // @ts-expect-error invalid sub-field inside conditional alias spread
+          query: {
+            version: {},
+            ...(enabled && {
+              badAliasSpread: { _: 'userById', $: { id: '1' }, nope: {} }
+            })
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+
+        await execute({
+          query: {
+            createAccount: {
+              $: {
+                name: 'Acme',
+                // @ts-expect-error conditionally spread extra property inside array item in $
+                tags: [{ label: 'a', ...(enabled && { extra: 1 }) }]
+              },
+              version: {}
+            }
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+
+        await execute({
+          query: {
+            // @ts-expect-error $ is rejected on _type alias even when defaultType exists
+            tags: { kind: { _: '_type', $: { maxLength: 5 } } }
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+
+        // @ts-expect-error createDefineQuery catches typos at fragment definition site
+        defineQuery('user', { idd: {} });
+
+        await execute({
+          query: {
+            // @ts-expect-error wrong pinned type on object+defaultType input
+            dictInput: { $: { pinned: 1, extra: 2 } }
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
 
         await execute({
           query: {

@@ -1,4 +1,4 @@
-import type { Schema, Type } from './index.ts';
+import type { Recursive, Schema, Type } from './index.ts';
 import { isObject } from './is-object.ts';
 import { validateValue } from './validate-value.ts';
 
@@ -8,7 +8,36 @@ const { isArray } = Array;
 
 type AnySchema = Schema<{ extensions: { [K: string]: any }; typeName: string }>;
 
-export const validateSchema = <S extends { [K: string]: any } = AnySchema>({
+type ValidatableType = Recursive<
+  | string
+  | ((
+      | { optional: ValidatableType }
+      | { nullable: ValidatableType }
+      | { arrayOf: ValidatableType; minLength?: number; maxLength?: number }
+      | {
+          oneOf: { [K: string]: ValidatableType };
+          resolveType: (value: any) => string;
+        }
+      | {
+          object: { [K: string]: ValidatableType } | ValidatableType[];
+          defaultType?: ValidatableType;
+        }
+      | {
+          input?: ValidatableType;
+          type?: ValidatableType;
+          typeInput?: any;
+          resolve?: ((options: any) => any) | {} | null;
+        }
+    ) & {
+      cost?: number | ((options: any) => number);
+      defaultValue?: any;
+      validate?: (options: any) => any;
+    } & { [K: string]: any })
+>;
+
+type ValidatableSchema = { [K: string]: ValidatableType };
+
+export const validateSchema = <S extends ValidatableSchema = AnySchema>({
   extensions,
   schema
 }: {
