@@ -8,6 +8,8 @@ import type {
 } from './index.ts';
 import type { IsAny, PrevDepth, Simplify } from './type-utils.ts';
 
+type InferMode = 'input' | 'resolved';
+
 type MutableLiteral<T, Depth extends number = 6> = [Depth] extends [never]
   ? T
   : T extends readonly unknown[]
@@ -24,6 +26,12 @@ type ResolveScalarType<Scalars, K extends PropertyKey> = K extends keyof Scalars
       : Scalars[K]
   : unknown;
 
+type HasDefaultValue<T> = T extends { readonly defaultValue: infer D }
+  ? [Exclude<D, undefined>] extends [never]
+    ? false
+    : true
+  : false;
+
 type IsOptionalInputField<T> = T extends
   | { readonly optional: unknown }
   | { readonly nullable: unknown }
@@ -31,34 +39,62 @@ type IsOptionalInputField<T> = T extends
   ? true
   : false;
 
-type InferObjectInput<
+type IsOptionalResolvedField<T> =
+  HasDefaultValue<T> extends true
+    ? false
+    : T extends { readonly optional: unknown }
+      ? true
+      : T extends { readonly nullable: infer U }
+        ? IsOptionalResolvedField<U>
+        : false;
+
+type IsOptionalField<T, Mode extends InferMode> = Mode extends 'input'
+  ? IsOptionalInputField<T>
+  : IsOptionalResolvedField<T>;
+
+type InferForMode<
+  T,
+  Mode extends InferMode,
+  Scalars,
+  ConstantTypes extends string,
+  Depth extends number
+> = Mode extends 'input'
+  ? InferInput<T, Scalars, ConstantTypes, Depth>
+  : InferResolvedInput<T, Scalars, ConstantTypes, Depth>;
+
+type InferObjectFields<
   U extends { readonly [K: string]: unknown },
+  Mode extends InferMode,
   Scalars,
   ConstantTypes extends string,
   Depth extends number
 > = Simplify<
   {
     -readonly [
-      K in keyof U as IsOptionalInputField<U[K]> extends false ? K : never
-    ]: InferInput<U[K], Scalars, ConstantTypes, PrevDepth[Depth]>;
+      K in keyof U as IsOptionalField<U[K], Mode> extends false ? K : never
+    ]: InferForMode<U[K], Mode, Scalars, ConstantTypes, PrevDepth[Depth]>;
   } & {
     -readonly [
-      K in keyof U as IsOptionalInputField<U[K]> extends true ? K : never
-    ]?: Exclude<
-      InferInput<U[K], Scalars, ConstantTypes, PrevDepth[Depth]>,
-      undefined
-    >;
+      K in keyof U as IsOptionalField<U[K], Mode> extends true ? K : never
+    ]?: Mode extends 'input'
+      ? Exclude<
+          InferForMode<U[K], Mode, Scalars, ConstantTypes, PrevDepth[Depth]>,
+          undefined
+        >
+      : InferForMode<U[K], Mode, Scalars, ConstantTypes, PrevDepth[Depth]>;
   }
 >;
 
-type InferRequiredTupleInput<
+type InferRequiredTuple<
   T extends readonly unknown[],
+  Mode extends InferMode,
   Scalars,
   ConstantTypes extends string,
   Depth extends number
 > = {
-  -readonly [K in keyof T]: InferInput<
+  -readonly [K in keyof T]: InferForMode<
     T[K],
+    Mode,
     Scalars,
     ConstantTypes,
     PrevDepth[Depth]
@@ -79,107 +115,148 @@ type InferTupleInput<
           undefined
         >?
       ]
-    : InferRequiredTupleInput<T, Scalars, ConstantTypes, Depth>
+    : InferRequiredTuple<T, 'input', Scalars, ConstantTypes, Depth>
   : [];
 
-type InferInputCore<
-  T,
+type InferTuple<
+  T extends readonly unknown[],
+  Mode extends InferMode,
   Scalars,
   ConstantTypes extends string,
   Depth extends number
-> = [Depth] extends [never]
-  ? unknown
-  : T extends undefined
-    ? undefined
-    : T extends string
-      ? ResolveScalarType<Scalars, T>
-      : T extends readonly unknown[]
-        ? InferTupleInput<T, Scalars, ConstantTypes, Depth>
-        : T extends { readonly optional: infer U }
-          ? InferInput<U, Scalars, ConstantTypes, PrevDepth[Depth]> | undefined
-          : T extends { readonly nullable: infer U }
-            ? | InferInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>
+> = Mode extends 'input'
+  ? InferTupleInput<T, Scalars, ConstantTypes, Depth>
+  : InferRequiredTuple<T, 'resolved', Scalars, ConstantTypes, Depth>;
+
+type InferStructural<
+  T,
+  Mode extends InferMode,
+  Scalars,
+  ConstantTypes extends string,
+  Depth extends number
+> = T extends undefined
+  ? undefined
+  : T extends string
+    ? ResolveScalarType<Scalars, T>
+    : T extends readonly unknown[]
+      ? InferTuple<T, Mode, Scalars, ConstantTypes, Depth>
+      : T extends { readonly optional: infer U }
+        ? Mode extends 'resolved'
+          ? HasDefaultValue<T> extends true
+            ? InferForMode<U, Mode, Scalars, ConstantTypes, PrevDepth[Depth]>
+            : | InferForMode<U, Mode, Scalars, ConstantTypes, PrevDepth[Depth]>
+              | undefined
+          : | InferForMode<U, Mode, Scalars, ConstantTypes, PrevDepth[Depth]>
+            | undefined
+        : T extends { readonly nullable: infer U }
+          ? Mode extends 'input'
+            ? | InferForMode<U, Mode, Scalars, ConstantTypes, PrevDepth[Depth]>
               | null
               | undefined
-            : T extends { readonly arrayOf: infer U }
-              ? InferInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>[]
+            : InferForMode<
+                U,
+                Mode,
+                Scalars,
+                ConstantTypes,
+                PrevDepth[Depth]
+              > | null
+          : T extends { readonly arrayOf: infer U }
+            ? InferForMode<U, Mode, Scalars, ConstantTypes, PrevDepth[Depth]>[]
+            : T extends {
+                  readonly oneOf: infer U extends {
+                    readonly [K: string]: unknown;
+                  };
+                }
+              ? {
+                  [K in keyof U]: InferForMode<
+                    U[K],
+                    Mode,
+                    Scalars,
+                    ConstantTypes,
+                    PrevDepth[Depth]
+                  >;
+                }[keyof U]
               : T extends {
-                    readonly oneOf: infer U extends {
-                      readonly [K: string]: unknown;
-                    };
+                    readonly object: infer U extends readonly unknown[];
+                    readonly defaultType: infer D;
                   }
-                ? {
-                    [K in keyof U]: InferInput<
-                      U[K],
+                ? [
+                    ...InferRequiredTuple<
+                      U,
+                      Mode,
+                      Scalars,
+                      ConstantTypes,
+                      Depth
+                    >,
+                    ...InferForMode<
+                      D,
+                      Mode,
                       Scalars,
                       ConstantTypes,
                       PrevDepth[Depth]
-                    >;
-                  }[keyof U]
+                    >[]
+                  ]
                 : T extends {
                       readonly object: infer U extends readonly unknown[];
-                      readonly defaultType: infer D;
                     }
-                  ? [
-                      ...InferRequiredTupleInput<
-                        U,
-                        Scalars,
-                        ConstantTypes,
-                        Depth
-                      >,
-                      ...InferInput<
-                        D,
-                        Scalars,
-                        ConstantTypes,
-                        PrevDepth[Depth]
-                      >[]
-                    ]
+                  ? InferTuple<U, Mode, Scalars, ConstantTypes, Depth>
                   : T extends {
-                        readonly object: infer U extends readonly unknown[];
+                        readonly object: infer U extends {
+                          readonly [K: string]: unknown;
+                        };
+                        readonly defaultType: infer D;
                       }
-                    ? InferTupleInput<U, Scalars, ConstantTypes, Depth>
+                    ? keyof U extends never
+                      ? {
+                          [K: string]: InferForMode<
+                            D,
+                            Mode,
+                            Scalars,
+                            ConstantTypes,
+                            PrevDepth[Depth]
+                          >;
+                        }
+                      : InferObjectFields<
+                          U,
+                          Mode,
+                          Scalars,
+                          ConstantTypes,
+                          Depth
+                        > & {
+                          [K: string]: InferForMode<
+                            D | U[keyof U],
+                            Mode,
+                            Scalars,
+                            ConstantTypes,
+                            PrevDepth[Depth]
+                          >;
+                        }
                     : T extends {
                           readonly object: infer U extends {
                             readonly [K: string]: unknown;
                           };
-                          readonly defaultType: infer D;
                         }
-                      ? keyof U extends never
-                        ? {
-                            [K: string]: InferInput<
-                              D,
-                              Scalars,
-                              ConstantTypes,
-                              PrevDepth[Depth]
-                            >;
-                          }
-                        : InferObjectInput<U, Scalars, ConstantTypes, Depth> & {
-                            [K: string]: InferInput<
-                              D | U[keyof U],
-                              Scalars,
-                              ConstantTypes,
-                              PrevDepth[Depth]
-                            >;
-                          }
+                      ? InferObjectFields<
+                          U,
+                          Mode,
+                          Scalars,
+                          ConstantTypes,
+                          Depth
+                        >
                       : T extends {
-                            readonly object: infer U extends {
-                              readonly [K: string]: unknown;
-                            };
+                            readonly type: ConstantTypes;
+                            readonly typeInput: infer V;
                           }
-                        ? InferObjectInput<U, Scalars, ConstantTypes, Depth>
-                        : T extends {
-                              readonly type: ConstantTypes;
-                              readonly typeInput: infer V;
-                            }
-                          ? MutableLiteral<V>
-                          : T extends { readonly type: infer U }
-                            ? InferInput<
-                                U,
-                                Scalars,
-                                ConstantTypes,
-                                PrevDepth[Depth]
-                              >
-                            : unknown;
+                        ? MutableLiteral<V>
+                        : T extends { readonly type: infer U }
+                          ? InferForMode<
+                              U,
+                              Mode,
+                              Scalars,
+                              ConstantTypes,
+                              PrevDepth[Depth]
+                            >
+                          : unknown;
 
 export type InferInput<
   T,
@@ -189,54 +266,8 @@ export type InferInput<
 > = [Depth] extends [never]
   ? unknown
   : T extends { readonly defaultValue: unknown }
-    ? InferInputCore<T, Scalars, ConstantTypes, Depth> | undefined
-    : InferInputCore<T, Scalars, ConstantTypes, Depth>;
-
-type HasDefaultValue<T> = T extends { readonly defaultValue: infer D }
-  ? [Exclude<D, undefined>] extends [never]
-    ? false
-    : true
-  : false;
-
-type IsOptionalResolvedField<T> =
-  HasDefaultValue<T> extends true
-    ? false
-    : T extends { readonly optional: unknown }
-      ? true
-      : T extends { readonly nullable: infer U }
-        ? IsOptionalResolvedField<U>
-        : false;
-
-type InferObjectResolved<
-  U extends { readonly [K: string]: unknown },
-  Scalars,
-  ConstantTypes extends string,
-  Depth extends number
-> = Simplify<
-  {
-    -readonly [
-      K in keyof U as IsOptionalResolvedField<U[K]> extends false ? K : never
-    ]: InferResolvedInput<U[K], Scalars, ConstantTypes, PrevDepth[Depth]>;
-  } & {
-    -readonly [
-      K in keyof U as IsOptionalResolvedField<U[K]> extends true ? K : never
-    ]?: InferResolvedInput<U[K], Scalars, ConstantTypes, PrevDepth[Depth]>;
-  }
->;
-
-type InferTupleResolved<
-  T extends readonly unknown[],
-  Scalars,
-  ConstantTypes extends string,
-  Depth extends number
-> = {
-  -readonly [K in keyof T]: InferResolvedInput<
-    T[K],
-    Scalars,
-    ConstantTypes,
-    PrevDepth[Depth]
-  >;
-};
+    ? InferStructural<T, 'input', Scalars, ConstantTypes, Depth> | undefined
+    : InferStructural<T, 'input', Scalars, ConstantTypes, Depth>;
 
 type ApplyValidateTransform<T, Structural> = T extends {
   readonly validate: (...args: any[]) => infer R;
@@ -252,109 +283,6 @@ type ApplyValidateTransform<T, Structural> = T extends {
         : R
   : Structural;
 
-type InferResolvedInputStructural<
-  T,
-  Scalars,
-  ConstantTypes extends string,
-  Depth extends number
-> = T extends undefined
-  ? undefined
-  : T extends string
-    ? ResolveScalarType<Scalars, T>
-    : T extends readonly unknown[]
-      ? InferTupleResolved<T, Scalars, ConstantTypes, Depth>
-      : T extends { readonly optional: infer U }
-        ? HasDefaultValue<T> extends true
-          ? InferResolvedInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>
-          : | InferResolvedInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>
-            | undefined
-        : T extends { readonly nullable: infer U }
-          ? InferResolvedInput<
-              U,
-              Scalars,
-              ConstantTypes,
-              PrevDepth[Depth]
-            > | null
-          : T extends { readonly arrayOf: infer U }
-            ? InferResolvedInput<U, Scalars, ConstantTypes, PrevDepth[Depth]>[]
-            : T extends {
-                  readonly oneOf: infer U extends {
-                    readonly [K: string]: unknown;
-                  };
-                }
-              ? {
-                  [K in keyof U]: InferResolvedInput<
-                    U[K],
-                    Scalars,
-                    ConstantTypes,
-                    PrevDepth[Depth]
-                  >;
-                }[keyof U]
-              : T extends {
-                    readonly object: infer U extends readonly unknown[];
-                    readonly defaultType: infer D;
-                  }
-                ? [
-                    ...InferTupleResolved<U, Scalars, ConstantTypes, Depth>,
-                    ...InferResolvedInput<
-                      D,
-                      Scalars,
-                      ConstantTypes,
-                      PrevDepth[Depth]
-                    >[]
-                  ]
-                : T extends {
-                      readonly object: infer U extends readonly unknown[];
-                    }
-                  ? InferTupleResolved<U, Scalars, ConstantTypes, Depth>
-                  : T extends {
-                        readonly object: infer U extends {
-                          readonly [K: string]: unknown;
-                        };
-                        readonly defaultType: infer D;
-                      }
-                    ? keyof U extends never
-                      ? {
-                          [K: string]: InferResolvedInput<
-                            D,
-                            Scalars,
-                            ConstantTypes,
-                            PrevDepth[Depth]
-                          >;
-                        }
-                      : InferObjectResolved<
-                          U,
-                          Scalars,
-                          ConstantTypes,
-                          Depth
-                        > & {
-                          [K: string]: InferResolvedInput<
-                            D | U[keyof U],
-                            Scalars,
-                            ConstantTypes,
-                            PrevDepth[Depth]
-                          >;
-                        }
-                    : T extends {
-                          readonly object: infer U extends {
-                            readonly [K: string]: unknown;
-                          };
-                        }
-                      ? InferObjectResolved<U, Scalars, ConstantTypes, Depth>
-                      : T extends {
-                            readonly type: ConstantTypes;
-                            readonly typeInput: infer V;
-                          }
-                        ? MutableLiteral<V>
-                        : T extends { readonly type: infer U }
-                          ? InferResolvedInput<
-                              U,
-                              Scalars,
-                              ConstantTypes,
-                              PrevDepth[Depth]
-                            >
-                          : unknown;
-
 export type InferResolvedInput<
   T,
   Scalars = {},
@@ -364,7 +292,7 @@ export type InferResolvedInput<
   ? unknown
   : ApplyValidateTransform<
       T,
-      InferResolvedInputStructural<T, Scalars, ConstantTypes, Depth>
+      InferStructural<T, 'resolved', Scalars, ConstantTypes, Depth>
     >;
 
 type ReadonlyRecursive<T> = T | readonly ReadonlyRecursive<T>[];

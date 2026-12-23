@@ -1,20 +1,5 @@
 import type { LooseQuery, SchemaTypes, UntypedQuery } from './query.ts';
-
-declare const schemaTypesSymbol: unique symbol;
-
-export type SchemaTypesCarrier<Types extends SchemaTypes> = {
-  readonly [schemaTypesSymbol]?: Types;
-};
-
-export type ExtractSchemaTypes<S> = 0 extends 1 & S
-  ? undefined
-  : typeof schemaTypesSymbol extends keyof S
-    ? 0 extends 1 & S[typeof schemaTypesSymbol]
-      ? undefined
-      : [NonNullable<S[typeof schemaTypesSymbol]>] extends [never]
-        ? undefined
-        : NonNullable<S[typeof schemaTypesSymbol]>
-    : undefined;
+import type { SchemaTypesCarrier } from './type-utils.ts';
 
 export type Recursive<T> = T | RecursiveArray<T>;
 
@@ -143,7 +128,7 @@ export {
   type ResolveTypeDefinition
 } from './define-type.ts';
 export { execute } from './execute.ts';
-export { generateTypeScriptDefinitions } from './generate-typescript-definitions.ts';
+export { generateTypes } from './generate-types.ts';
 export { getQueryCost } from './get-query-cost.ts';
 export { injectType } from './inject-type.ts';
 export { levenshtein } from './levenshtein.ts';
@@ -152,11 +137,8 @@ export { PaveError } from './pave-error.ts';
 export {
   createDefineQuery,
   type InferQueryResult,
-  type LooseQuery,
   type SchemaTypes,
-  type UntypedQuery,
-  type ValidateQuery,
-  type ValidateQueryOrFalse
+  type ValidateQuery
 } from './query.ts';
 export { validateQuery } from './validate-query.ts';
 export { validateSchema } from './validate-schema.ts';

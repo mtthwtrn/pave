@@ -196,6 +196,10 @@ type AliasedFieldError<Fields extends { [K: string]: any }> = {
   _: FieldKeyStrings<Fields> | '_type';
 };
 
+type ValidateTypeField<V> = V extends undefined
+  ? undefined
+  : { [P in keyof any]: never };
+
 type ValidateAliasEntry<
   Types extends SchemaTypes,
   Fields extends { [K: string]: any },
@@ -259,9 +263,7 @@ type ValidateObjectEntries<
   [K in keyof Q]: K extends '$' | '_'
     ? Q[K]
     : K extends '_type'
-      ? Q[K] extends undefined
-        ? undefined
-        : { [P in keyof any]: never }
+      ? ValidateTypeField<Q[K]>
       : ValidateObjectEntry<Types, Fields, DefaultType, K, Q[K], Depth>;
 };
 
@@ -285,9 +287,7 @@ type ValidateOneOfEntries<
   [K in keyof Q]: K extends '$' | '_'
     ? Q[K]
     : K extends '_type'
-      ? Q[K] extends undefined
-        ? undefined
-        : { [P in keyof any]: never }
+      ? ValidateTypeField<Q[K]>
       : K extends `_on_${infer V}`
         ? V extends keyof Variants
           ? ValidateOneOfEntry<Types, Variants[V], Q[K], Depth>
@@ -301,13 +301,17 @@ type ValidateScalarEntries<Q> = {
   [K in keyof Q]: K extends '$' | '_'
     ? Q[K]
     : K extends '_type'
-      ? Q[K] extends undefined
-        ? undefined
-        : { [P in keyof any]: never }
+      ? ValidateTypeField<Q[K]>
       : Q[K] extends undefined
         ? undefined
         : never;
 };
+
+type IsAnyRecord<Q> = string extends keyof Q
+  ? Q extends { [K: string]: infer V }
+    ? IsAny<V>
+    : false
+  : false;
 
 export type ValidateQuery<
   Types extends SchemaTypes,
@@ -321,12 +325,8 @@ export type ValidateQuery<
     : Q extends any
       ? [Depth] extends [never]
         ? Q
-        : string extends keyof Q
-          ? Q extends { [K: string]: infer V }
-            ? IsAny<V> extends true
-              ? Q
-              : ValidateQueryCore<Types, Node, Q, IgnoreInput, Depth>
-            : ValidateQueryCore<Types, Node, Q, IgnoreInput, Depth>
+        : IsAnyRecord<Q> extends true
+          ? Q
           : ValidateQueryCore<Types, Node, Q, IgnoreInput, Depth>
       : never;
 
@@ -369,12 +369,6 @@ type ValidateQueryCore<
                   Depth
                 >
             : { [K in keyof any]: never };
-
-export type ValidateQueryOrFalse<
-  Types extends SchemaTypes,
-  Node,
-  Q
-> = Q extends false ? false : ValidateQuery<Types, Node, Q>;
 
 type ResolvedTypeName<Name extends string> = [Name] extends [never]
   ? null
@@ -498,7 +492,7 @@ type FieldResult<
           PrevDepth[Depth]
         >;
 
-type ObjectFieldsResult<
+type ObjectExplicitResult<
   Types extends SchemaTypes,
   Fields extends { [K: string]: any },
   DefaultType,
@@ -528,21 +522,11 @@ type ObjectFieldsResult<
     Name,
     Depth
   >;
-};
+} & TypeFieldResult<Q, Name, InjectType>;
 
-type DefaultExpandedValue<
-  Types extends SchemaTypes,
-  Fields extends { [K: string]: any },
-  DefaultType,
-  Depth extends number
-> = InferQueryResult<
-  Types,
-  DefaultType | Fields[keyof Fields],
-  {},
-  false,
-  never,
-  PrevDepth[Depth]
->;
+type ExpandDefaultObject<Explicit, ExpandedValue> = keyof Explicit extends never
+  ? { [K: string]: ExpandedValue }
+  : { [K: string]: ExpandedValue | Explicit[keyof Explicit] } & Explicit;
 
 type ObjectResult<
   Types extends SchemaTypes,
@@ -555,7 +539,7 @@ type ObjectResult<
 > = [NonTypeQueriedKeys<Q>] extends [never]
   ? [DefaultType] extends [never]
     ? Simplify<
-        ObjectFieldsResult<
+        ObjectExplicitResult<
           Types,
           Fields,
           DefaultType,
@@ -563,10 +547,10 @@ type ObjectResult<
           InjectType,
           Name,
           Depth
-        > &
-          TypeFieldResult<Q, Name, InjectType>
+        >
       >
-    : keyof (ObjectFieldsResult<
+    : ExpandDefaultObject<
+        ObjectExplicitResult<
           Types,
           Fields,
           DefaultType,
@@ -574,43 +558,18 @@ type ObjectResult<
           InjectType,
           Name,
           Depth
-        > &
-          TypeFieldResult<Q, Name, InjectType>) extends never
-      ? { [K: string]: DefaultExpandedValue<Types, Fields, DefaultType, Depth> }
-      : {
-          [K: string]:
-            | DefaultExpandedValue<Types, Fields, DefaultType, Depth>
-            | (ObjectFieldsResult<
-                Types,
-                Fields,
-                DefaultType,
-                Q,
-                InjectType,
-                Name,
-                Depth
-              > &
-                TypeFieldResult<Q, Name, InjectType>)[keyof (ObjectFieldsResult<
-                Types,
-                Fields,
-                DefaultType,
-                Q,
-                InjectType,
-                Name,
-                Depth
-              > &
-                TypeFieldResult<Q, Name, InjectType>)];
-        } & ObjectFieldsResult<
+        >,
+        InferQueryResult<
           Types,
-          Fields,
-          DefaultType,
-          Q,
-          InjectType,
-          Name,
-          Depth
-        > &
-          TypeFieldResult<Q, Name, InjectType>
+          DefaultType | Fields[keyof Fields],
+          {},
+          false,
+          never,
+          PrevDepth[Depth]
+        >
+      >
   : Simplify<
-      ObjectFieldsResult<
+      ObjectExplicitResult<
         Types,
         Fields,
         DefaultType,
@@ -618,8 +577,7 @@ type ObjectResult<
         InjectType,
         Name,
         Depth
-      > &
-        TypeFieldResult<Q, Name, InjectType>
+      >
     >;
 
 type OneOfVariantResult<
@@ -665,12 +623,8 @@ export type InferQueryResult<
     : Q extends any
       ? [Depth] extends [never]
         ? unknown
-        : string extends keyof Q
-          ? Q extends { [K: string]: infer V }
-            ? IsAny<V> extends true
-              ? any
-              : InferQueryResultCore<Types, Node, Q, InjectType, Name, Depth>
-            : InferQueryResultCore<Types, Node, Q, InjectType, Name, Depth>
+        : IsAnyRecord<Q> extends true
+          ? any
           : InferQueryResultCore<Types, Node, Q, InjectType, Name, Depth>
       : never;
 
@@ -727,8 +681,10 @@ export const createDefineQuery =
   <
     const Node extends keyof Types & string,
     const Q extends LooseQuery<Types, Node>
-  >(
-    _type: Node,
-    query: Q & NoInfer<ValidateQuery<Types, Node, Q>>
-  ): Q =>
+  >({
+    query
+  }: {
+    query: Q & NoInfer<ValidateQuery<Types, Node, Q>>;
+    type: Node;
+  }): Q =>
     query;

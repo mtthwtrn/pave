@@ -1,6 +1,5 @@
 import { Context } from './context.ts';
 import type {
-  ExtractSchemaTypes,
   InferQueryResult,
   Query,
   Schema,
@@ -10,6 +9,7 @@ import type {
 import { isObject } from './is-object.ts';
 import { type PaveErrorCode, throwPaveError } from './throw-pave-error.ts';
 import type {
+  ExtractSchemaTypes,
   IsUntypedQuery,
   SchemaQueryConstraint,
   SchemaTypeName,

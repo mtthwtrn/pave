@@ -4,12 +4,12 @@ import {
   createClient,
   createDefineQuery,
   execute,
-  generateTypeScriptDefinitions,
+  generateTypes,
   type InferQueryResult,
   type Query,
   type TypedSchema,
+  type ValidateQuery,
   validateQuery,
-  type ValidateQueryOrFalse,
   validateSchema
 } from './index.ts';
 
@@ -277,7 +277,10 @@ const consume = (..._values: unknown[]) => {};
 const runConditionalQuery = <
   const Q extends Query<TestSchemaTypes, 'root'> | false
 >(options: {
-  query: Q & NoInfer<ValidateQueryOrFalse<TestSchemaTypes, 'root', Q>>;
+  query: Q &
+    NoInfer<
+      Q extends false ? false : ValidateQuery<TestSchemaTypes, 'root', Q>
+    >;
 }): Exclude<Q, false> extends never
   ? undefined
   : | InferQueryResult<TestSchemaTypes, 'root', Exclude<Q, false>, true>
@@ -288,7 +291,7 @@ const runConditionalQuery = <
 
 export default {
   'generated definitions match TestSchemaTypes descriptor': () => {
-    const generated = generateTypeScriptDefinitions({
+    const generated = generateTypes({
       scalars: {
         boolean: 'boolean',
         expression: 'Expression',
@@ -321,11 +324,14 @@ export default {
 
   'typed execute and validateQuery infer exact results without injectType':
     async () => {
-      const userFragment = defineQuery('user', {
-        email: {},
-        id: {},
-        name: {},
-        shortTag: { _: 'rawTag', $: { maxLength: 3 } }
+      const userFragment = defineQuery({
+        query: {
+          email: {},
+          id: {},
+          name: {},
+          shortTag: { _: 'rawTag', $: { maxLength: 3 } }
+        },
+        type: 'user'
       });
 
       const validated = validateQuery({
@@ -741,25 +747,12 @@ export default {
           schema: runtimeSchema,
           type: 'root'
         });
+        type DeepLeaf<T> =
+          NonNullable<T> extends { manager: infer M }
+            ? DeepLeaf<M>
+            : NonNullable<T>;
         const _checkDeepId: AssertTrue<
-          IsExact<
-            NonNullable<
-              NonNullable<
-                NonNullable<
-                  NonNullable<
-                    NonNullable<
-                      NonNullable<
-                        NonNullable<
-                          NonNullable<typeof deepRes.userById>['manager']
-                        >['manager']
-                      >['manager']
-                    >['manager']
-                  >['manager']
-                >['manager']
-              >['manager']
-            >['id'],
-            string
-          >
+          IsExact<DeepLeaf<typeof deepRes.userById>, { id: string }>
         > = true;
 
         consume(
@@ -838,7 +831,7 @@ export default {
         });
 
         // @ts-expect-error createDefineQuery catches typos at fragment definition site
-        defineQuery('user', { idd: {} });
+        defineQuery({ query: { idd: {} }, type: 'user' });
 
         await execute({
           query: {
@@ -986,48 +979,17 @@ export default {
           root: {
             kind: 'object';
             fields: {
-              m1: {
+              [K in 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'm6']: {
                 kind: 'wrap';
                 of: 'root';
-                input: { a: string };
+                input: { [P in K]: string };
                 inputRequired: true;
               };
-              m2: {
-                kind: 'wrap';
-                of: 'root';
-                input: { b: string };
-                inputRequired: true;
-              };
-              m3: {
-                kind: 'wrap';
-                of: 'root';
-                input: { c: string };
-                inputRequired: true;
-              };
-              m4: {
-                kind: 'wrap';
-                of: 'root';
-                input: { d: string };
-                inputRequired: true;
-              };
-              m5: {
-                kind: 'wrap';
-                of: 'root';
-                input: { e: string };
-                inputRequired: true;
-              };
-              m6: {
-                kind: 'wrap';
-                of: 'root';
-                input: { f: string };
-                inputRequired: true;
-              };
-              ok: { kind: 'scalar'; value: boolean };
-            };
+            } & { ok: { kind: 'scalar'; value: boolean } };
           };
         };
         const _heavyLoose: Query<HeavyRootSchema, 'root'> = {
-          m1: { $: { a: '1' }, m2: { $: { b: '2' }, ok: {} } }
+          m1: { $: { m1: '1' }, m2: { $: { m2: '2' }, ok: {} } }
         };
         type _AnyResult = InferQueryResult<HeavyRootSchema, 'root', any>;
         type _IndexAnyResult = InferQueryResult<

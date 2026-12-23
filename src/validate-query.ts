@@ -1,13 +1,8 @@
-import type {
-  ExtractSchemaTypes,
-  Query,
-  Schema,
-  SchemaTypes,
-  Type
-} from './index.ts';
+import type { Query, Schema, SchemaTypes, Type } from './index.ts';
 import { isObject } from './is-object.ts';
 import { type PaveErrorCode, throwPaveError } from './throw-pave-error.ts';
 import type {
+  ExtractSchemaTypes,
   IsUntypedQuery,
   SchemaQueryConstraint,
   SchemaTypeName,

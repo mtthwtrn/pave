@@ -1,11 +1,21 @@
-import type {
-  ExtractSchemaTypes,
-  Query,
-  SchemaTypes,
-  Type,
-  UntypedQuery,
-  ValidateQuery
-} from './index.ts';
+import type { Query, SchemaTypes, Type, ValidateQuery } from './index.ts';
+import type { UntypedQuery } from './query.ts';
+
+declare const schemaTypesSymbol: unique symbol;
+
+export type SchemaTypesCarrier<Types extends SchemaTypes> = {
+  readonly [schemaTypesSymbol]?: Types;
+};
+
+export type ExtractSchemaTypes<S> = 0 extends 1 & S
+  ? undefined
+  : typeof schemaTypesSymbol extends keyof S
+    ? 0 extends 1 & S[typeof schemaTypesSymbol]
+      ? undefined
+      : [NonNullable<S[typeof schemaTypesSymbol]>] extends [never]
+        ? undefined
+        : NonNullable<S[typeof schemaTypesSymbol]>
+    : undefined;
 
 export type IsAny<T> = 0 extends 1 & T ? true : false;
 

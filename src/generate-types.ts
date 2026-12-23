@@ -7,6 +7,8 @@ const { isArray } = Array;
 
 const keyRegExp = /^(?:[A-Za-z_$][A-Za-z0-9_$]*|0|[1-9][0-9]*)$/;
 
+const prefixOperatorRegExp = /^(?:readonly|keyof|typeof|infer|unique)\b/;
+
 type CodegenContext = {
   constantTypes: Set<string>;
   scalars: { [K: string]: string };
@@ -66,8 +68,6 @@ const formatLiteral = (
 
   return 'unknown';
 };
-
-const prefixOperatorRegExp = /^(?:readonly|keyof|typeof|infer|unique)\b/;
 
 const needsParens = (typeStr: string): boolean => {
   if (prefixOperatorRegExp.test(typeStr.trimStart())) return true;
@@ -214,9 +214,7 @@ const renderInputType = (
     return 'unknown';
   }
 
-  if (!isObject(node)) return 'unknown';
-
-  if (seenObjects.has(node)) return 'unknown';
+  if (!isObject(node) || seenObjects.has(node)) return 'unknown';
 
   const nextSeenObjects = new Set([...seenObjects, node]);
 
@@ -494,6 +492,33 @@ const renderInputProps = (
   return [`input: ${inputType}`, ...(!optional ? ['inputRequired: true'] : [])];
 };
 
+const renderScalarNode = (value: string, inputProps: string[] = []) =>
+  `{ ${[`kind: 'scalar'`, `value: ${value}`, ...inputProps].join('; ')} }`;
+
+const renderObjectNode = (
+  object: unknown[] | { [K: string]: unknown },
+  ctx: CodegenContext,
+  seenObjects: Set<object>,
+  defaultType?: unknown,
+  inputProps: string[] = []
+): string => {
+  const entries = isArray(object)
+    ? object.map((v, i) => [`${i}`, v] as const)
+    : sortEntries(object);
+  const fields = entries.map(
+    ([k, v]) => `${formatKey(k)}: ${renderSchemaNode(v, ctx, seenObjects)}`
+  );
+  const props = [
+    `kind: 'object'`,
+    fields.length ? `fields: { ${fields.join('; ')} }` : 'fields: {}',
+    ...(defaultType
+      ? [`defaultType: ${renderSchemaNode(defaultType, ctx, seenObjects)}`]
+      : []),
+    ...inputProps
+  ];
+  return `{ ${props.join('; ')} }`;
+};
+
 const renderSchemaNode = (
   node: unknown,
   ctx: CodegenContext,
@@ -505,43 +530,29 @@ const renderSchemaNode = (
       isObject(node) && !isArray(node)
         ? renderInputProps(node as { [K: string]: any }, ctx)
         : [];
-    const props = [
-      `kind: 'scalar'`,
-      `value: ${ctx.scalars[topLevelName]}`,
-      ...inputProps
-    ];
-    return `{ ${props.join('; ')} }`;
+    return renderScalarNode(ctx.scalars[topLevelName], inputProps);
   }
 
   if (typeof node === 'string') {
     if (node in ctx.schema) return formatLiteral(node);
 
-    if (node in ctx.scalars) {
-      return `{ kind: 'scalar'; value: ${ctx.scalars[node]} }`;
-    }
+    if (node in ctx.scalars) return renderScalarNode(ctx.scalars[node]);
 
-    return `{ kind: 'scalar'; value: unknown }`;
+    return renderScalarNode('unknown');
   }
 
-  if (!isObject(node)) return `{ kind: 'scalar'; value: unknown }`;
+  if (!isObject(node)) return renderScalarNode('unknown');
 
   if (!topLevelName) {
     const namedRef = ctx.schemaObjectNames.get(node);
     if (namedRef) return formatLiteral(namedRef);
   }
 
-  if (seenObjects.has(node)) return `{ kind: 'scalar'; value: unknown }`;
+  if (seenObjects.has(node)) return renderScalarNode('unknown');
 
   const nextSeenObjects = new Set([...seenObjects, node]);
 
-  if (isArray(node)) {
-    const fields = node.map(
-      (el, i) => `${i}: ${renderSchemaNode(el, ctx, nextSeenObjects)}`
-    );
-    return fields.length
-      ? `{ kind: 'object'; fields: { ${fields.join('; ')} } }`
-      : `{ kind: 'object'; fields: {} }`;
-  }
+  if (isArray(node)) return renderObjectNode(node, ctx, nextSeenObjects);
 
   const record = node as { [K: string]: any };
 
@@ -551,7 +562,7 @@ const renderSchemaNode = (
 
   if (record.nullable) {
     const inner = renderSchemaNode(record.nullable, ctx, nextSeenObjects);
-    if (inner === `{ kind: 'scalar'; value: unknown }`) return inner;
+    if (inner === renderScalarNode('unknown')) return inner;
 
     return `{ kind: 'nullable'; of: ${inner} }`;
   }
@@ -564,7 +575,7 @@ const renderSchemaNode = (
     const variants = sortEntries(record.oneOf).map(([k, v]) => {
       const enumLiteral = resolveEnumVariantLiteral(record, k, v);
       const rendered = enumLiteral
-        ? `{ kind: 'scalar'; value: ${enumLiteral} }`
+        ? renderScalarNode(enumLiteral)
         : renderSchemaNode(v, ctx, nextSeenObjects);
       return `${formatKey(k)}: ${rendered}`;
     });
@@ -574,46 +585,24 @@ const renderSchemaNode = (
   }
 
   if (record.object) {
-    const entries = isArray(record.object)
-      ? record.object.map((v: unknown, i: number) => [`${i}`, v] as const)
-      : sortEntries(record.object);
-    const fields = entries.map(
-      ([k, v]) =>
-        `${formatKey(k)}: ${renderSchemaNode(v, ctx, nextSeenObjects)}`
+    return renderObjectNode(
+      record.object,
+      ctx,
+      nextSeenObjects,
+      record.defaultType
     );
-    const props = [
-      `kind: 'object'`,
-      fields.length ? `fields: { ${fields.join('; ')} }` : 'fields: {}',
-      ...(record.defaultType
-        ? [
-            `defaultType: ${renderSchemaNode(record.defaultType, ctx, nextSeenObjects)}`
-          ]
-        : [])
-    ];
-    return `{ ${props.join('; ')} }`;
   }
 
   const inputProps = renderInputProps(record, ctx);
 
   if (isConstantLiteralNode(record, ctx)) {
-    const props = [
-      `kind: 'scalar'`,
-      `value: ${formatLiteral(record.typeInput)}`,
-      ...inputProps
-    ];
-    return `{ ${props.join('; ')} }`;
+    return renderScalarNode(formatLiteral(record.typeInput), inputProps);
   }
 
-  if (record.type === undefined) {
-    const props = [`kind: 'scalar'`, 'value: unknown', ...inputProps];
-    return `{ ${props.join('; ')} }`;
-  }
+  if (record.type === undefined) return renderScalarNode('unknown', inputProps);
 
   const scalarValue = resolveScalarValue(record.type, ctx);
-  if (scalarValue !== null) {
-    const props = [`kind: 'scalar'`, `value: ${scalarValue}`, ...inputProps];
-    return `{ ${props.join('; ')} }`;
-  }
+  if (scalarValue !== null) return renderScalarNode(scalarValue, inputProps);
 
   if (!inputProps.length && !hasDirectInput(record.type, ctx.schema)) {
     return renderSchemaNode(record.type, ctx, nextSeenObjects);
@@ -624,27 +613,14 @@ const renderSchemaNode = (
     !ctx.schemaObjectNames.has(record.type) &&
     (isArray(record.type) || (record.type as { [K: string]: any }).object)
   ) {
-    const innerRecord = isArray(record.type)
-      ? { object: record.type }
-      : (record.type as { [K: string]: any });
-    const entries = isArray(innerRecord.object)
-      ? innerRecord.object.map((v: unknown, i: number) => [`${i}`, v] as const)
-      : sortEntries(innerRecord.object);
-    const fields = entries.map(
-      ([k, v]) =>
-        `${formatKey(k)}: ${renderSchemaNode(v, ctx, nextSeenObjects)}`
+    const inner = record.type as any;
+    return renderObjectNode(
+      isArray(inner) ? inner : inner.object,
+      ctx,
+      nextSeenObjects,
+      isArray(inner) ? undefined : inner.defaultType,
+      inputProps
     );
-    const props = [
-      `kind: 'object'`,
-      fields.length ? `fields: { ${fields.join('; ')} }` : 'fields: {}',
-      ...(innerRecord.defaultType
-        ? [
-            `defaultType: ${renderSchemaNode(innerRecord.defaultType, ctx, nextSeenObjects)}`
-          ]
-        : []),
-      ...inputProps
-    ];
-    return `{ ${props.join('; ')} }`;
   }
 
   const props = [
@@ -655,7 +631,7 @@ const renderSchemaNode = (
   return `{ ${props.join('; ')} }`;
 };
 
-export const generateTypeScriptDefinitions = ({
+export const generateTypes = ({
   constantTypes = ['constant'],
   header,
   scalars = {},

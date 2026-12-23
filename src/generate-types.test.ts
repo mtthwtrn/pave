@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 
-import { generateTypeScriptDefinitions } from './generate-typescript-definitions.ts';
+import { generateTypes } from './generate-types.ts';
 
 export default {
   'scalars are explicit only and unmapped leaves emit unknown': () => {
@@ -23,7 +23,7 @@ export default {
       }
     };
 
-    const withoutScalars = generateTypeScriptDefinitions({ schema });
+    const withoutScalars = generateTypes({ schema });
     assert.equal(
       withoutScalars,
       [
@@ -37,7 +37,7 @@ export default {
       ].join('\n')
     );
 
-    const withScalars = generateTypeScriptDefinitions({
+    const withScalars = generateTypes({
       scalars: { number: 'number', string: 'string' },
       schema
     });
@@ -99,7 +99,7 @@ export default {
         user: { object: { id: { type: 'string' }, rawTag: 'string' } }
       };
 
-      const output = generateTypeScriptDefinitions({
+      const output = generateTypes({
         scalars: { number: 'number', string: 'string' },
         schema
       });
@@ -209,7 +209,7 @@ export default {
         string: { resolve: ({ value }: any) => String(value) }
       };
 
-      const output = generateTypeScriptDefinitions({
+      const output = generateTypes({
         header: "import type { Custom } from './custom.ts';",
         scalars: {
           boolean: 'boolean',
@@ -288,8 +288,8 @@ export default {
         recursiveType
       };
 
-      const first = generateTypeScriptDefinitions({ schema });
-      const second = generateTypeScriptDefinitions({ schema });
+      const first = generateTypes({ schema });
+      const second = generateTypes({ schema });
       assert.equal(first, second);
       assert.equal(
         first,
