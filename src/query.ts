@@ -192,9 +192,7 @@ export type LooseQuery<
               } & { [alias: string]: any }
             : { [K: string]: any };
 
-type AliasedFieldError<Fields extends { [K: string]: any }> = {
-  _: FieldKeyStrings<Fields> | '_type';
-};
+type AliasedFieldError<FieldNames extends string> = { _: FieldNames | '_type' };
 
 type ValidateTypeField<V> = V extends undefined
   ? undefined
@@ -210,7 +208,7 @@ type ValidateAliasEntry<
   ? Target extends '_type'
     ? { _: '_type'; $?: never } & ValidateScalarEntries<Omit<Entry, '_'>>
     : HasField<Fields, Target> extends true
-      ? { _: Target } & ValidateQuery<
+      ? { _: Target } & ValidateQueryNode<
           Types,
           LookupField<Fields, Target>,
           Omit<Entry, '_'>,
@@ -218,8 +216,8 @@ type ValidateAliasEntry<
           PrevDepth[Depth]
         >
       : [DefaultType] extends [never]
-        ? AliasedFieldError<Fields>
-        : { _: Target } & ValidateQuery<
+        ? AliasedFieldError<FieldKeyStrings<Fields>>
+        : { _: Target } & ValidateQueryNode<
             Types,
             DefaultType,
             Omit<Entry, '_'>,
@@ -227,8 +225,8 @@ type ValidateAliasEntry<
             PrevDepth[Depth]
           >
   : [DefaultType] extends [never]
-    ? AliasedFieldError<Fields>
-    : ValidateQuery<Types, DefaultType, Entry, false, PrevDepth[Depth]>;
+    ? AliasedFieldError<FieldKeyStrings<Fields>>
+    : ValidateQueryNode<Types, DefaultType, Entry, false, PrevDepth[Depth]>;
 
 type ValidateObjectEntry<
   Types extends SchemaTypes,
@@ -243,7 +241,7 @@ type ValidateObjectEntry<
     : Entry extends { _: string }
       ? ValidateAliasEntry<Types, Fields, DefaultType, Entry, Depth>
       : HasField<Fields, K> extends true
-        ? ValidateQuery<
+        ? ValidateQueryNode<
             Types,
             LookupField<Fields, K>,
             Entry,
@@ -255,17 +253,29 @@ type ValidateObjectEntry<
 
 type ValidateObjectEntries<
   Types extends SchemaTypes,
-  Fields extends { [K: string]: any },
-  DefaultType,
+  Node,
   Q,
   Depth extends number
-> = {
-  [K in keyof Q]: K extends '$' | '_'
-    ? Q[K]
-    : K extends '_type'
-      ? ValidateTypeField<Q[K]>
-      : ValidateObjectEntry<Types, Fields, DefaultType, K, Q[K], Depth>;
-};
+> =
+  Deref<Types, Node> extends {
+    kind: 'object';
+    fields: infer F extends { [K: string]: any };
+  }
+    ? {
+        [K in keyof Q]: K extends '$' | '_'
+          ? Q[K]
+          : K extends '_type'
+            ? ValidateTypeField<Q[K]>
+            : ValidateObjectEntry<
+                Types,
+                F,
+                Deref<Types, Node> extends { defaultType: infer D } ? D : never,
+                K,
+                Q[K],
+                Depth
+              >;
+      }
+    : never;
 
 type ValidateOneOfEntry<
   Types extends SchemaTypes,
@@ -275,27 +285,33 @@ type ValidateOneOfEntry<
 > = Entry extends any
   ? Entry extends undefined
     ? undefined
-    : ValidateQuery<Types, Variant, Entry, false, PrevDepth[Depth]>
+    : ValidateQueryNode<Types, Variant, Entry, false, PrevDepth[Depth]>
   : never;
 
 type ValidateOneOfEntries<
   Types extends SchemaTypes,
-  Variants extends { [K: string]: any },
+  Node,
   Q,
   Depth extends number
-> = {
-  [K in keyof Q]: K extends '$' | '_'
-    ? Q[K]
-    : K extends '_type'
-      ? ValidateTypeField<Q[K]>
-      : K extends `_on_${infer V}`
-        ? V extends keyof Variants
-          ? ValidateOneOfEntry<Types, Variants[V], Q[K], Depth>
-          : never
-        : Q[K] extends undefined
-          ? undefined
-          : never;
-};
+> =
+  Deref<Types, Node> extends {
+    kind: 'oneOf';
+    variants: infer Variants extends { [K: string]: any };
+  }
+    ? {
+        [K in keyof Q]: K extends '$' | '_'
+          ? Q[K]
+          : K extends '_type'
+            ? ValidateTypeField<Q[K]>
+            : K extends `_on_${infer V}`
+              ? V extends keyof Variants
+                ? ValidateOneOfEntry<Types, Variants[V], Q[K], Depth>
+                : never
+              : Q[K] extends undefined
+                ? undefined
+                : never;
+      }
+    : never;
 
 type ValidateScalarEntries<Q> = {
   [K in keyof Q]: K extends '$' | '_'
@@ -313,7 +329,7 @@ type IsAnyRecord<Q> = string extends keyof Q
     : false
   : false;
 
-export type ValidateQuery<
+type ValidateQueryNode<
   Types extends SchemaTypes,
   Node,
   Q,
@@ -330,6 +346,21 @@ export type ValidateQuery<
           : ValidateQueryCore<Types, Node, Q, IgnoreInput, Depth>
       : never;
 
+export type ValidateQuery<
+  Types extends SchemaTypes,
+  Node,
+  Q,
+  IgnoreInput extends boolean = false,
+  Depth extends number = 12
+> =
+  IsAny<Q> extends true
+    ? any
+    : ValidateQueryNode<Types, Node, Q, IgnoreInput, Depth> extends infer V
+      ? [Q] extends [V]
+        ? unknown
+        : V
+      : never;
+
 type ValidateQueryCore<
   Types extends SchemaTypes,
   Node,
@@ -339,35 +370,21 @@ type ValidateQueryCore<
 > =
   Deref<Types, Node> extends { kind: 'wrap'; of: infer Of }
     ? ValidateInputClause<Types, Deref<Types, Node>, Q, IgnoreInput> &
-        ValidateQuery<Types, Of, Q, true, Depth>
+        ValidateQueryNode<Types, Of, Q, true, Depth>
     : Deref<Types, Node> extends {
           kind: 'nullable' | 'optional' | 'array';
           of: infer Of;
         }
-      ? ValidateQuery<Types, Of, Q, IgnoreInput, Depth>
+      ? ValidateQueryNode<Types, Of, Q, IgnoreInput, Depth>
       : Deref<Types, Node> extends { kind: 'scalar' }
         ? ValidateInputClause<Types, Deref<Types, Node>, Q, IgnoreInput> &
             ValidateScalarEntries<Q>
-        : Deref<Types, Node> extends {
-              kind: 'oneOf';
-              variants: infer V extends { [K: string]: any };
-            }
+        : Deref<Types, Node> extends { kind: 'oneOf' }
           ? ValidateInputClause<Types, Deref<Types, Node>, Q, IgnoreInput> &
-              ValidateOneOfEntries<Types, V, Q, Depth>
-          : Deref<Types, Node> extends {
-                kind: 'object';
-                fields: infer F extends { [K: string]: any };
-              }
+              ValidateOneOfEntries<Types, Node, Q, Depth>
+          : Deref<Types, Node> extends { kind: 'object' }
             ? ValidateInputClause<Types, Deref<Types, Node>, Q, IgnoreInput> &
-                ValidateObjectEntries<
-                  Types,
-                  F,
-                  Deref<Types, Node> extends { defaultType: infer D }
-                    ? D
-                    : never,
-                  Q,
-                  Depth
-                >
+                ValidateObjectEntries<Types, Node, Q, Depth>
             : { [K in keyof any]: never };
 
 type ResolvedTypeName<Name extends string> = [Name] extends [never]

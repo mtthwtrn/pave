@@ -279,7 +279,10 @@ const runConditionalQuery = <
 >(options: {
   query: Q &
     NoInfer<
-      Q extends false ? false : ValidateQuery<TestSchemaTypes, 'root', Q>
+      [Exclude<Q, false>] extends [never]
+        ? false
+        : | Extract<Q, false>
+          | ValidateQuery<TestSchemaTypes, 'root', Exclude<Q, false>>
     >;
 }): Exclude<Q, false> extends never
   ? undefined
@@ -755,12 +758,20 @@ export default {
           IsExact<DeepLeaf<typeof deepRes.userById>, { id: string }>
         > = true;
 
+        const _checkValidCollapses: AssertTrue<
+          IsExact<
+            ValidateQuery<TestSchemaTypes, 'root', { readonly version: {} }>,
+            unknown
+          >
+        > = true;
+
         consume(
           _checkEmptyRoot,
           _checkUnion,
           _checkSpreadField,
           _checkDynTags,
-          _checkDeepId
+          _checkDeepId,
+          _checkValidCollapses
         );
 
         await execute({
@@ -840,6 +851,20 @@ export default {
           },
           schema: runtimeSchema,
           type: 'root'
+        });
+
+        await execute({
+          query: {
+            // @ts-expect-error wrong extra key type on object+defaultType input
+            dictInput: { $: { pinned: true, extra: 'bad' } }
+          },
+          schema: runtimeSchema,
+          type: 'root'
+        });
+
+        runConditionalQuery({
+          // @ts-expect-error invalid branch in false | valid | invalid union
+          query: enabled && (enabled ? { version: {} } : { nope: {} })
         });
 
         await execute({
